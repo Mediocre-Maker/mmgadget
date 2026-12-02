@@ -1,0 +1,29 @@
+# 기여 안내 (Contributing)
+
+`Mediocre-Maker/mmgadget`에 관심을 가져 주셔서 감사합니다.
+이 저장소는 **MIT 라이선스** 아래 공개된 오픈소스 프로젝트입니다.
+
+## GitHub Issues 환영
+
+아래 내용은 **GitHub Issues**를 통해 언제든 편하게 남겨 주세요.
+
+- 버그 제보 (재현 방법, 사용 환경, 기대 동작과 실제 동작을 함께 적어 주시면 큰 도움이 됩니다)
+- 새로운 기구·웹 가젯 아이디어, 개선 제안, 사용 후기 및 피드백
+- 문서 오타나 설명 보완 요청
+
+## 외부 Pull Request 미접수 안내
+
+저장소 유지보수와 프로젝트 운영을 단순하게 유지하기 위해 **외부 Pull Request(PR)는 받지 않습니다**.
+
+- 외부에서 제출된 PR은 별도의 병합 없이 정중히 닫힐 수 있습니다.
+- 코드 개선 제안이나 수정 아이디어가 있다면 PR 대신 **GitHub Issues**로 공유해 주세요.
+- 코드를 직접 수정하거나 확장해 사용하고 싶으신 경우, [MIT 라이선스](./LICENSE) 조건에 따라 자유롭게 포크(fork)하여 활용하실 수 있습니다.
+
+---
+
+## Contributing (English)
+
+Thank you for your interest in `Mediocre-Maker/mmgadget`. This repository is open source under the **MIT License**.
+
+- **GitHub Issues are welcome**: Bug reports, ideas, questions, and feedback are always welcome via GitHub Issues.
+- **No external Pull Requests**: To keep maintenance focused and simple, **we do not accept external Pull Requests**. Unsolicited PRs will be closed without merging. If you would like to modify or build on this project, please feel free to fork it under the terms of the [MIT License](./LICENSE).

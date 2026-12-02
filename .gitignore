@@ -1,0 +1,39 @@
+# Rust / Cargo / WASM
+target/
+**/target/
+**/pkg/
+**/*.wasm
+
+# Node / Web
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+.vite/
+*.local
+
+# Python
+.venv/
+**/.venv/
+__pycache__/
+**/__pycache__/
+*.pyc
+
+# Model weights, caches, and large audio artifacts
+models/
+weights/
+**/weights/
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.onnx
+*.gguf
+*.mpk
+*.wav
+*.mp3
+*.flac
+*.ogg
+
+# OS / Editor
+.DS_Store
