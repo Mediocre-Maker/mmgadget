@@ -19,6 +19,16 @@ Multi-gadget monorepo for Mediocre Maker (`Mediocre-Maker/mmgadget`). Physical m
 - Keep parametric CAD design, automated clearance/assembly and DFM verification (via `mmcad`), and `.3mf` / `.step` / `.stl` export reproducible in code.
 - Inspect generated `.3mf` / `.stl` artifacts in a slicer (e.g., Bambu Studio) for orientation, supports, and filament/AMS settings before physical printing (optional public model release on MakerWorld).
 
+## `mmgadget` CLI & `gadget.toml` Standard
+
+- **CLI crate (`crates/mmgadget-cli`)**: Pure-Rust `mmgadget` binary under MIT with **zero external crates.io dependencies** (`std`-only TOML subset parser, RFC 8259 JSON parser/serializer, FIPS 180-4 SHA-256, and `std::process::Command` orchestration for `mmcad` and `mmsim`).
+- **Declarative manifest (`gadgets/<name>/gadget.toml`)**: Every gadget under `gadgets/` must include a `gadget.toml` declaring `[gadget]` metadata (`id` matching directory name, `status` in `concept | prototype | verified | released`, `docs`, `tags`) and optional `[cad]`, `[sim]` / `[sim.params]`, and `[pack]` sections.
+- **Shared Agent-First CLI contract**:
+  - Subcommands: `list`, `info <name>`, `new <name>`, `schema`, `verify <name>`, `pack <name> --out <dir>`, `version`.
+  - `--json` emits exactly one compact JSON object on `stdout`; diagnostics and child `stderr` go strictly to `stderr`.
+  - Deterministic exit codes: `0` (pass), `1` (usage, unknown gadget, invalid manifest, missing external binary, I/O/runtime error), `2` (manifest path/integrity failure, CAD/DFM gate failure, or `mmsim` verification failure).
+  - Verify before committing: `RUSTFLAGS="-D warnings" cargo test --release` and `cargo tree --format "{p} ({l})"`.
+
 ## Working Rules
 
 - **Multi-gadget layout**: Add each gadget as a self-contained directory under `gadgets/<gadget-name>/` with its own design/roadmap docs and code.

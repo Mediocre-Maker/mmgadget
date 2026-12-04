@@ -16,9 +16,40 @@ Mediocre Maker의 실제 기구·장치(파라메트릭 CAD, 공차·조립 검�
   ```
 - **결과물 연계**: 인터랙티브 웹 데모는 [mediocremaker.org](https://mediocremaker.org)에 게시하고, 제작·시뮬레이션·실물 출력 과정은 Mediocre Maker YouTube 콘텐츠로 연결합니다.
 
+## `mmgadget` Agent-First CLI 및 `gadget.toml` 매니페스트
+
+`mmgadget`은 외부 크레이트 의존성이 전혀 없는 순수 Rust 경량 CLI(`crates/mmgadget-cli`)로, Mediocre Maker 공통 Agent-First CLI 규약(`mmcad` ↔ `mmgadget` ↔ `mmsim`)에 맞춰 설계되었습니다.
+
+### 빌드 및 빠른 실행
+
+```bash
+cargo build --release
+./target/release/mmgadget schema --json
+./target/release/mmgadget list --json
+./target/release/mmgadget info voice-clone --json
+./target/release/mmgadget verify voice-clone --json
+```
+
+### 주요 하위 명령 및 종료 코드
+
+- **`mmgadget list [--json]`**: `gadgets/` 하위 가젯 목록과 매니페스트·CAD·시뮬레이션 대상을 요약합니다.
+- **`mmgadget info <name> [--json]`**: `gadgets/<name>/gadget.toml`을 검증하고 문서·CAD/DFM·시뮬레이션·번들 설정을 확인합니다.
+- **`mmgadget new <name> [--summary "..."] [--cad|--no-cad] [--sim <target>] [--force] [--json]`**: 새 가젯 디렉터리(`gadget.toml`, `README.md`, 기본 `cad/part.forma` 템플릿)를 생성합니다.
+- **`mmgadget schema [--json]`**: AI 에이전트용 CLI 및 `gadget.toml` JSON 스키마를 출력합니다.
+- **`mmgadget verify <name> [--skip-cad] [--skip-sim] [--mmcad-bin PATH] [--mmsim-bin PATH] [--json]`**:
+  1. `manifest`: 스키마, 디렉터리 ID 일치, 안전 상대 경로, 선언 파일 존재 여부 검증
+  2. `cad`: `[cad]` 설정 시 `mmcad check --json`(스크립트) 또는 `mmcad inspect --print-check --strict --json`(메시) 실행
+  3. `sim`: `[sim]` 설정 시 `mmsim verify <target> --json` 실행(`pipe_cad_geometry = true`일 때 `--params-json -`로 CAD JSON 전달)
+- **`mmgadget pack <name> --out <dir> [--skip-verify] [--skip-cad] [--skip-sim] [--json]`**: 검증 통과 후 문서·CAD 산출물(`.3mf`/`.stl`/`.step`/`.glb`/PNG/SVG)·`mmsim` 텔레메트리를 모으고 순수 Rust SHA-256으로 `bundle-manifest.json` 및 `SHA256SUMS.txt`를 생성합니다.
+- **`mmgadget version [--json]`**: CLI 버전 및 MIT 라이선스 정보를 출력합니다.
+
+**공통 규약**:
+- `--json` 지정 시 `stdout`에는 정확히 하나의 유효한 compact JSON 객체만 출력하고 로그는 `stderr`로 분리합니다.
+- 종료 코드: `0`(통과), `1`(인자/매니페스트/도구 누락/런타임 오류), `2`(매니페스트 무결성·CAD/DFM 게이트·`mmsim` 물리 검증 실패).
+
 ## 3D 프린팅 워크플로
 
-- **CAD·검증·산출물 생성**: 파라메트릭 CAD 설계, 공차·조립·DFM 자동 검증([`mmcad`](https://github.com/Mediocre-Maker/mmcad)), `.3mf`/`.step`/`.stl` 파일 생성까지 코드 기반으로 재현 가능하게 수행합니다.
+- **CAD·검증·산출물 생성**: 파라메트릭 CAD 설계, 공차·조립·DFM 자동 검증([`mmcad`](https://github.com/Mediocre-Maker/mmcad)), `.3mf`/`.step`/`.stl` 파일 생성까지 코드 기반으로 재현 가능하게 수행하고 `mmgadget verify` / `mmgadget pack`으로 검증·번들링합니다.
 - **슬라이싱·실물 출력**: 생성한 `.3mf`/`.stl` 결과 파일은 슬라이서(예: Bambu Studio)에서 배향·서포트·필라멘트(AMS 등) 설정을 확인한 뒤 출력합니다.
 - **공개 배포 (선택)**: 완성된 3D 프린팅 모델은 MakerWorld 등을 통해 함께 배포할 수 있습니다.
 
@@ -26,12 +57,18 @@ Mediocre Maker의 실제 기구·장치(파라메트릭 CAD, 공차·조립 검�
 
 ```text
 mmgadget/
+├── Cargo.toml
+├── Cargo.lock
 ├── LICENSE
 ├── CONTRIBUTING.md
+├── CLAUDE.md
 ├── README.md
 ├── README.ko.md
+├── crates/
+│   └── mmgadget-cli/  # 순수 Rust(외부 크레이트 0개) Agent-First CLI (`mmgadget`)
 └── gadgets/
-    └── voice-clone/   # 1차 가젯: 예문 낭독·녹음 기반 Zero-shot TTS 보이스 클로닝 (Rust/Burn + WebGPU/CPU)
+    └── voice-clone/   # 1차 가젯: 예문 낭독·녹음 기반 Zero-shot TTS 보이스 클로닝 (concept)
+        ├── gadget.toml
         ├── DESIGN.md
         └── ROADMAP.md
 ```

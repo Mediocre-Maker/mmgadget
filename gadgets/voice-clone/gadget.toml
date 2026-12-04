@@ -1,0 +1,13 @@
+[gadget]
+id = "voice-clone"
+name = "Zero-Shot Voice Clone"
+version = "0.1.0"
+summary = "In-browser Zero-shot TTS voice cloning from short prompt recordings (Rust/Burn + WebGPU/CPU fallback)"
+status = "concept"
+license = "MIT"
+tags = ["web-gadget", "audio", "tts", "voice-cloning", "rust", "burn", "webgpu", "wasm"]
+docs = ["DESIGN.md", "ROADMAP.md"]
+
+[pack]
+include = ["DESIGN.md", "ROADMAP.md"]
+checksums = true

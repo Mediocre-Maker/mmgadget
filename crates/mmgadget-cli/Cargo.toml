@@ -1,0 +1,18 @@
+[package]
+name = "mmgadget-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Lightweight pure-Rust agent-first CLI for declarative gadget.toml manifests, mmcad CAD/DFM verification, and mmsim digital-twin workflows"
+
+[lib]
+name = "mmgadget_cli"
+path = "src/lib.rs"
+
+[[bin]]
+name = "mmgadget"
+path = "src/main.rs"
+
+[dependencies]
