@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>LeRobot SO-101 Dual-Arm Digital Twin (Seeed Motor Kit Pro)</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div id="app-shell">
+      <canvas id="gadget-canvas" aria-label="SO-101 3D Digital Twin Canvas"></canvas>
+
+      <div id="boot-overlay" role="status" aria-live="polite">
+        <div class="boot-card">
+          <h1>SO-101 LeRobot Digital Twin</h1>
+          <p class="boot-subtitle">
+            Seeed Studio Arm Motor Kit Pro &middot; Bambu Lab X2D + AMS &middot; Bevy 0.20.1 WASM
+          </p>
+          <div id="boot-status" class="boot-status">Probing WebGPU / WebGL2 graphics capabilities...</div>
+          <div id="boot-error" class="boot-error hidden"></div>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
