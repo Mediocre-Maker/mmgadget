@@ -103,6 +103,10 @@ if [ "$sub" = "check" ] || [ "$sub" = "inspect" ]; then
       printf '{{"ok":false,"exit_code":2,"tool":"mmcad","error":"min wall below threshold","print_check":{{"pass":false,"min_wall_mm":0.3}}}}\n'
       exit 2
       ;;
+    dfm_fail)
+      printf '{{"ok":true,"exit_code":0,"tool":"mmcad","dfm":{{"pass":false,"min_wall_mm":0.2}}}}\n'
+      exit 0
+      ;;
     soft_fail)
       printf '{{"ok":true,"exit_code":0,"tool":"mmcad","pass":false,"error":"soft gate failure"}}\n'
       exit 0
@@ -241,7 +245,7 @@ fn version_and_schema_json_match_contract() {
 }
 
 #[test]
-fn real_repo_list_skips_readme_when_no_gadgets_present() {
+fn real_repo_list_skips_readme_and_lists_valid_gadgets() {
     let root = repo_root();
     let root_str = root.to_str().unwrap();
     assert!(
@@ -254,18 +258,38 @@ fn real_repo_list_skips_readme_when_no_gadgets_present() {
     let list_json = parse_stdout_json(&list_out);
     assert_eq!(list_json.get("ok").and_then(JsonValue::as_bool), Some(true));
     assert_eq!(list_json.get("exit_code").and_then(JsonValue::as_i64), Some(0));
-    assert_eq!(list_json.get("count").and_then(JsonValue::as_i64), Some(0));
     let gadgets = list_json
         .get("gadgets")
         .and_then(JsonValue::as_array)
         .expect("gadgets array");
-    assert!(gadgets.is_empty(), "expected empty gadgets array, got {gadgets:?}");
+    assert_eq!(
+        list_json.get("count").and_then(JsonValue::as_i64),
+        Some(gadgets.len() as i64)
+    );
+    assert!(
+        gadgets
+            .iter()
+            .all(|g| g.get("id").and_then(JsonValue::as_str) != Some("README.md")),
+        "gadgets/README.md must not appear as a gadget entry"
+    );
+    let so101 = gadgets
+        .iter()
+        .find(|g| g.get("id").and_then(JsonValue::as_str) == Some("so101-lerobot"))
+        .expect("expected so101-lerobot in repository gadgets list");
+    assert_eq!(
+        so101.get("manifest_present").and_then(JsonValue::as_bool),
+        Some(true)
+    );
+    assert_eq!(
+        so101.get("manifest_valid").and_then(JsonValue::as_bool),
+        Some(true)
+    );
 
     let human_out = run_cmd(&["--root", root_str, "list"], &[]);
     assert_eq!(human_out.status.code(), Some(0));
-    assert_eq!(
-        String::from_utf8_lossy(&human_out.stdout).trim(),
-        "No gadgets found under gadgets/."
+    assert!(
+        String::from_utf8_lossy(&human_out.stdout).contains("so101-lerobot"),
+        "expected so101-lerobot in human-readable list output"
     );
 }
 
@@ -774,6 +798,23 @@ target = "rubber-band"
         &[],
     );
     assert_eq!(badjson_out.status.code(), Some(1));
+
+    fs::create_dir_all(tools.join("dfmfail")).unwrap();
+    let (mmcad_dfm_fail, _, _) = install_mock_tools(&tools.join("dfmfail"), "dfm_fail", "pass");
+    let dfmfail_out = run_cmd(
+        &[
+            "--root",
+            root.to_str().unwrap(),
+            "--mmcad-bin",
+            mmcad_dfm_fail.to_str().unwrap(),
+            "verify",
+            "mesh-part",
+            "--skip-sim",
+            "--json",
+        ],
+        &[],
+    );
+    assert_eq!(dfmfail_out.status.code(), Some(2));
 
     fs::create_dir_all(tools.join("softfail")).unwrap();
     let (mmcad_soft, _, _) = install_mock_tools(&tools.join("softfail"), "soft_fail", "pass");

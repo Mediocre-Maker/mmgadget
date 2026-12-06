@@ -1,0 +1,59 @@
+[gadget]
+id = "so101-lerobot"
+name = "LeRobot SO-101 Dual-Arm (Seeed Motor Kit Pro)"
+version = "0.1.0"
+summary = "Dual-arm SO-101 leader-follower robotics kit configured for Seeed Studio Arm Motor Kit Pro (12V follower, 7.4V/5V leader), Bambu Lab X2D + AMS 3D printing, zero-base BOM, and WebGPU digital twin."
+status = "prototype"
+license = "MIT"
+tags = ["robotics", "lerobot", "so101", "3d-print", "digital-twin", "bambu-x2d"]
+docs = [
+    "README.md",
+    "README.ko.md",
+    "THIRD_PARTY_NOTICES.md",
+]
+
+[cad]
+tool = "mmcad"
+source = "cad/meshes/parts/Seeedstudio_Mounting_Plate_SO101.stl"
+unit = "mm"
+strict = true
+print_check = true
+min_wall_mm = 0.8
+max_overhang_deg = 45.0
+bed_mm = "256x256x260"
+
+[pack]
+slicer_profile = "bambu-x2d-ams-pla-plus-0.20mm"
+checksums = true
+include = [
+    "README.md",
+    "README.ko.md",
+    "THIRD_PARTY_NOTICES.md",
+    "bom/so101_pro.toml",
+    "cad/upstream-manifest.json",
+    "cad/meshes/gauges/Gauge_0.STL",
+    "cad/meshes/gauges/Gauge_tight_1.STL",
+    "cad/meshes/gauges/Lego_Size_Test_02_zero.STL",
+    "cad/meshes/gauges/Lego_Size_Test_02_minuspoint1.STL",
+    "cad/meshes/parts/Base_SO101.stl",
+    "cad/meshes/parts/Base_motor_holder_SO101.stl",
+    "cad/meshes/parts/Motor_holder_SO101_Base.stl",
+    "cad/meshes/parts/Motor_holder_SO101_Wrist.stl",
+    "cad/meshes/parts/Rotation_Pitch_SO101.stl",
+    "cad/meshes/parts/Upper_arm_SO101.stl",
+    "cad/meshes/parts/Under_arm_SO101.stl",
+    "cad/meshes/parts/Wrist_Roll_Pitch_SO101.stl",
+    "cad/meshes/parts/Seeedstudio_Mounting_Plate_SO101.stl",
+    "cad/meshes/parts/Wrist_Roll_Follower_SO101.stl",
+    "cad/meshes/parts/Moving_Jaw_SO101.stl",
+    "cad/meshes/parts/Wrist_Roll_SO101.stl",
+    "cad/meshes/parts/Handle_SO101.stl",
+    "cad/meshes/parts/Trigger_SO101.stl",
+    "cad/meshes/optional/mount_helper_v2.stl",
+    "cad/meshes/optional/SO-ARM101_camera_wrist_mount.stl",
+    "scenarios/power_mismatch.toml",
+    "scenarios/brownout.toml",
+    "scenarios/servo5_bus.toml",
+    "scenarios/checklist.md",
+    "scenarios/checklist.ko.md",
+]

@@ -1,0 +1,54 @@
+[scenario]
+id = "so101.power_mismatch"
+title = "12V vs 5V Power Supply Mismatch (Seeed DC Passthrough Hazard)"
+summary = "Verifies that swapping the 12V Follower and 5V Leader barrel plugs across Seeed Bus Servo Driver Boards is caught immediately before damaging 7.4V Leader STS3215 servos."
+hazard_level = "critical"
+reference = "TheRobotStudio/SO-ARM100 Issue #174 — Seeed driver board passes DC_IN straight to 3-pin SERVO_BUS_VCC"
+
+[[variant]]
+id = "nominal"
+label = "Nominal (5V -> Leader, 12V -> Follower)"
+expected_pass = true
+leader_supply_v = 5.0
+leader_psu_rated_ma = 4000.0
+leader_psu_internal_ohm = 0.06
+leader_load_ma = 1200.0
+follower_supply_v = 12.0
+follower_psu_rated_ma = 5000.0
+follower_psu_internal_ohm = 0.05
+follower_load_ma = 2400.0
+j5_bus_open = false
+j5_calibration_full_turn = false
+notes = "Both arms receive their rated supply voltage through their dedicated Seeed driver boards."
+
+[[variant]]
+id = "swapped_12v_to_leader"
+label = "HAZARD: 12V Plugged Into 7.4V Leader Board"
+expected_pass = false
+leader_supply_v = 12.0
+leader_psu_rated_ma = 5000.0
+leader_psu_internal_ohm = 0.05
+leader_load_ma = 1400.0
+follower_supply_v = 12.0
+follower_psu_rated_ma = 5000.0
+follower_psu_internal_ohm = 0.05
+follower_load_ma = 2400.0
+j5_bus_open = false
+j5_calibration_full_turn = false
+notes = "CRITICAL FAIL: Seeed driver board passes 12.0V directly to leader_servo_1..6.VDD (abs_max 8.4V), causing immediate over-voltage error or permanent servo electronics damage."
+
+[[variant]]
+id = "swapped_5v_to_follower"
+label = "FAULT: 5V Plugged Into 12V Follower Board"
+expected_pass = false
+leader_supply_v = 5.0
+leader_psu_rated_ma = 4000.0
+leader_psu_internal_ohm = 0.06
+leader_load_ma = 1200.0
+follower_supply_v = 5.0
+follower_psu_rated_ma = 4000.0
+follower_psu_internal_ohm = 0.06
+follower_load_ma = 1800.0
+j5_bus_open = false
+j5_calibration_full_turn = false
+notes = "FAIL: 5.0V is below follower_servo_1..6.VDD abs_min 9.0V, causing under-voltage lockout, dropped UART frames, and torque collapse."

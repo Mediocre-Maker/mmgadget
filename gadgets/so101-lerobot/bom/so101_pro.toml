@@ -1,0 +1,937 @@
+# Zero-base Bill of Materials and Electrical Ratings for SO-101 Dual-Arm
+# Hardware baseline: Seeed Studio SO-ARM101 Arm Motor Kit Pro (no cameras in Phase 1)
+# Printer baseline: Bambu Lab X2D + AMS Combo (PLA+ dual-color: white follower, black leader)
+
+[meta]
+gadget_id = "so101-lerobot"
+kit = "Seeed Studio SO-ARM101 Arm Motor Kit Pro (Unprinted)"
+revision = "0.1.0"
+printer = "Bambu Lab X2D + AMS Combo"
+phase1_cameras_included = false
+notes = "Dual-arm leader (7.4V/5V) + follower (12V Pro) zero-base BOM. Pre-prints the 32x32 UVC wrist camera mount + M3x8/M3 hex nuts in Phase 1 (camera module itself remains optional / buy later). Items marked unverified = true require physical inspection upon kit arrival."
+
+# ==============================================================================
+# PART 1: OWNED KIT (Seeed Studio SO-ARM101 Arm Motor Kit Pro)
+# ==============================================================================
+
+[[mechanical.item]]
+id = "servo_f1_f6"
+name = "Feetech STS3215 12V Pro Servo (1:345, F1-F6)"
+category = "device"
+acquisition = "owned_kit"
+kit_ref = "seeed_arm_motor_kit_pro"
+count = 6
+spare_count = 0
+spec = "12V nominal (9.0-12.6V), 1:345 gear ratio (~30 kg*cm stall), JST-5264-3P half-duplex UART serial bus, magnetic encoder"
+source = "Seeed Studio Arm Motor Kit Pro / TheRobotStudio SO-ARM100 README"
+unverified = true
+notes = "Verify 12V housing markings (C018/C047) and label F1-F6 upon unboxing."
+
+[[mechanical.item]]
+id = "servo_l2"
+name = "Feetech STS3215 7.4V Servo (1:345, Leader J2)"
+category = "device"
+acquisition = "owned_kit"
+kit_ref = "seeed_arm_motor_kit_pro"
+count = 1
+spare_count = 0
+spec = "7.4V rated (5V driven in SO-101 leader, abs max 8.4V), 1:345 gear ratio (C001) for Shoulder Lift self-weight holding"
+source = "Seeed Studio Arm Motor Kit Pro / huggingface/lerobot so101 docs"
+unverified = true
+notes = "MUST install at Leader J2 (Shoulder Lift). Never connect to 12V supply."
+
+[[mechanical.item]]
+id = "servo_l1_l3"
+name = "Feetech STS3215 7.4V Servo (1:191, Leader J1 & J3)"
+category = "device"
+acquisition = "owned_kit"
+kit_ref = "seeed_arm_motor_kit_pro"
+count = 2
+spare_count = 0
+spec = "7.4V rated (5V driven in SO-101 leader, abs max 8.4V), 1:191 gear ratio (C044) for Shoulder Pan and Elbow Flex"
+source = "Seeed Studio Arm Motor Kit Pro / huggingface/lerobot so101 docs"
+unverified = true
+notes = "Install at Leader J1 and J3. Never connect to 12V supply."
+
+[[mechanical.item]]
+id = "servo_l4_l6"
+name = "Feetech STS3215 7.4V Servo (1:147, Leader J4-J6)"
+category = "device"
+acquisition = "owned_kit"
+kit_ref = "seeed_arm_motor_kit_pro"
+count = 3
+spare_count = 0
+spec = "7.4V rated (5V driven in SO-101 leader, abs max 8.4V), 1:147/145 gear ratio (C046) for low-backdrive wrist and trigger"
+source = "Seeed Studio Arm Motor Kit Pro / huggingface/lerobot so101 docs"
+unverified = true
+notes = "Install at Leader J4, J5, and J6. Never connect to 12V supply."
+
+[[mechanical.item]]
+id = "ctrl_board_seeed"
+name = "Seeed Studio Bus Servo Driver Board"
+category = "module"
+acquisition = "owned_kit"
+kit_ref = "seeed_arm_motor_kit_pro"
+count = 2
+spare_count = 0
+spec = "USB-C serial UART bridge + 5.5x2.1mm DC barrel jack DIRECTLY passed through to 3-pin servo bus VDD (no buck converter)"
+source = "Seeed Studio Wiki / TheRobotStudio SO-ARM100 Issue #174"
+unverified = false
+notes = "CRITICAL: DC_IN passes straight to SERVO_BUS_VCC. Color-code one board RED (12V Follower) and one BLUE (5V Leader)."
+
+[[mechanical.item]]
+id = "board_mount_hw"
+name = "Driver Board Mounting Studs & Screws (Kit Set)"
+category = "fastener"
+acquisition = "owned_kit"
+kit_ref = "seeed_arm_motor_kit_pro"
+count = 8
+spare_count = 0
+spec = "8 brass/nylon standoffs + 8 screws (4 sets per board) matching Seeedstudio_Mounting_Plate_SO101.stl recessed pockets"
+source = "Seeed Studio Arm Motor Kit Pro / SO-ARM100 PR #127"
+unverified = true
+notes = "Measure standoff thread (M2 vs M2.5) and height upon unboxing."
+
+[[mechanical.item]]
+id = "psu_12v_follower"
+name = "12V DC Power Adapter (Follower Arm Only)"
+category = "device"
+acquisition = "owned_kit"
+kit_ref = "seeed_arm_motor_kit_pro"
+count = 1
+spare_count = 0
+spec = "12V DC >=5A, 5.5x2.1mm center-positive barrel plug; strictly for 12V Follower arm"
+source = "Seeed Studio Arm Motor Kit Pro / SO-ARM100 README"
+unverified = true
+notes = "Verify 100-240V AC input rating, current rating, regional plug type, and exact voltage with multimeter before first power-on."
+
+[[mechanical.item]]
+id = "psu_5v_leader"
+name = "5V DC Power Adapter (Leader Arm Only)"
+category = "device"
+acquisition = "owned_kit"
+kit_ref = "seeed_arm_motor_kit_pro"
+count = 1
+spare_count = 0
+spec = "5V DC >=4A, 5.5x2.1mm center-positive barrel plug; strictly for 7.4V Leader arm"
+source = "Seeed Studio Arm Motor Kit Pro / SO-ARM100 Issue #174"
+unverified = true
+notes = "Verify 100-240V AC input rating, current rating (>=4A to prevent brownout), regional plug type, and exact voltage with multimeter."
+
+[[mechanical.item]]
+id = "cable_usbc"
+name = "USB-C Data Cable"
+category = "cable"
+acquisition = "owned_kit"
+kit_ref = "seeed_arm_motor_kit_pro"
+count = 2
+spare_count = 0
+spec = "USB-A/C to USB-C data-capable cables connecting host computer to Leader and Follower Seeed driver boards"
+source = "Seeed Studio Arm Motor Kit Pro"
+unverified = true
+notes = "Verify data lines are wired (not charge-only) and check length."
+
+[[mechanical.item]]
+id = "cable_dc_pigtail"
+name = "DC Power Barrel Pigtail / Adapter Cable"
+category = "cable"
+acquisition = "owned_kit"
+kit_ref = "seeed_arm_motor_kit_pro"
+count = 2
+spare_count = 0
+spec = "5.5x2.1mm center-positive DC power interconnect for driver boards"
+source = "Seeed Studio Arm Motor Kit Pro"
+unverified = true
+notes = "Verify barrel jack fit and center-positive polarity."
+
+[[mechanical.item]]
+id = "servo_horns_kit"
+name = "STS3215 Servo Horns (Drive + Idler Sets)"
+category = "device"
+acquisition = "owned_kit"
+kit_ref = "seeed_arm_motor_kit_pro"
+count = 12
+spare_count = 0
+spec = "12 horn sets (drive horn + rear idler horn); mount both except J5 (both arms) and Leader J6"
+source = "Feetech STS3215 standard pack / huggingface/lerobot so101 docs"
+unverified = true
+notes = "Count drive and idler horns before assembly."
+
+[[mechanical.item]]
+id = "cable_3pin_bus"
+name = "3-Pin Serial Bus Cable (JST-5264-3P, 150mm)"
+category = "cable"
+acquisition = "owned_kit"
+kit_ref = "seeed_arm_motor_kit_pro"
+count = 12
+spare_count = 2
+spec = "3-pin daisy-chain UART/power cable (GND, VDD, DATA); 6 per arm (Board->J1 through J5->J6)"
+source = "Feetech STS3215 standard pack / huggingface/lerobot so101 docs"
+unverified = true
+notes = "Route J5 wrist roll cable before tightening J5 servo to avoid pinching or severing."
+
+[[mechanical.item]]
+id = "screw_m3x6_kit"
+name = "M3x6mm Phillips Pan-Head Machine Screw (Kit Included)"
+category = "fastener"
+acquisition = "owned_kit"
+kit_ref = "seeed_arm_motor_kit_pro"
+count = 96
+spare_count = 0
+spec = "ISO 7045 M3x6mm Phillips pan-head; 50 needed on Follower + 46 on Leader = 96 total (horn center + link mounts)"
+source = "huggingface/lerobot so101 assembly count / Feetech STS3215 datasheet"
+unverified = true
+notes = "Included pack often has zero slack for 50 screws on Follower; spare pack is mandatory."
+
+[[mechanical.item]]
+id = "screw_m2_kit"
+name = "M2x6mm Motor Case Mounting Screw (Kit Included)"
+category = "fastener"
+acquisition = "owned_kit"
+kit_ref = "seeed_arm_motor_kit_pro"
+count = 49
+spare_count = 0
+spec = "M2x6mm self-tapping/machine servo housing fasteners; 24 needed on Follower + 25 on Leader = 49 total"
+source = "huggingface/lerobot so101 docs vs SO101 Assembly STEP"
+unverified = true
+notes = "Inspect thread profile (self-tapping vs machine screw) upon unboxing."
+
+# ==============================================================================
+# PART 2: 3D PRINTED PARTS (Bambu Lab X2D + AMS, PLA+ White Follower / Black Leader)
+# ==============================================================================
+
+[[mechanical.item]]
+id = "print_tolerance_gauges"
+name = "Tolerance Calibration Gauges (4-Piece Set)"
+category = "printed"
+acquisition = "to_print"
+count = 4
+spare_count = 0
+mesh = "Gauge_0"
+spec = "Gauge_0.STL, Gauge_tight_1.STL, Lego_Size_Test_02_zero.STL, Lego_Size_Test_02_minuspoint1.STL (~12g total)"
+source = "TheRobotStudio/SO-ARM100 STL/Gauges/ (Apache-2.0)"
+unverified = false
+notes = "PRINT FIRST before full plates. STS3215 must press-fit snugly into Gauge_0 without cracking."
+
+[[mechanical.item]]
+id = "print_base"
+name = "Base_SO101 (Main Desk Base)"
+category = "printed"
+acquisition = "to_print"
+count = 2
+spare_count = 0
+mesh = "Base_SO101"
+spec = "110.9 x 72.0 x 87.0 mm, 122.69 cm^3, ~75-79g/ea (1x white follower, 1x black leader)"
+source = "TheRobotStudio/SO-ARM100 STL/SO101/Individual/Base_SO101.stl (Apache-2.0)"
+unverified = true
+notes = "Clamp mounting ears hold base against 30 kg*cm follower reaction torque."
+
+[[mechanical.item]]
+id = "print_base_motor_holder"
+name = "Base_motor_holder_SO101 (J1 Motor Clamp)"
+category = "printed"
+acquisition = "to_print"
+count = 2
+spare_count = 0
+mesh = "Base_motor_holder_SO101"
+spec = "47.6 x 31.4 x 80.2 mm, 23.71 cm^3, ~18-19g/ea (1x follower, 1x leader)"
+source = "TheRobotStudio/SO-ARM100 STL/SO101/Individual/Base_motor_holder_SO101.stl (Apache-2.0)"
+unverified = true
+notes = "Holds J1 Shoulder Pan servo inside Base_SO101."
+
+[[mechanical.item]]
+id = "print_motor_holder_base"
+name = "Motor_holder_SO101_Base (J2 Shoulder Holder)"
+category = "printed"
+acquisition = "to_print"
+count = 2
+spare_count = 0
+mesh = "Motor_holder_SO101_Base"
+spec = "28.0 x 38.1 x 55.1 mm, 13.31 cm^3, ~13g/ea (1x follower, 1x leader)"
+source = "TheRobotStudio/SO-ARM100 STL/SO101/Individual/Motor_holder_SO101_Base.stl (Apache-2.0)"
+unverified = true
+notes = "Block supports inside horizontal M2 screw holes."
+
+[[mechanical.item]]
+id = "print_motor_holder_wrist"
+name = "Motor_holder_SO101_Wrist (J4 Wrist Holder)"
+category = "printed"
+acquisition = "to_print"
+count = 2
+spare_count = 0
+mesh = "Motor_holder_SO101_Wrist"
+spec = "28.0 x 36.9 x 56.4 mm, 13.87 cm^3, ~13-14g/ea (1x follower, 1x leader)"
+source = "TheRobotStudio/SO-ARM100 STL/SO101/Individual/Motor_holder_SO101_Wrist.stl (Apache-2.0)"
+unverified = true
+notes = "Use 3-4 wall loops for rigidity under wrist bending loads."
+
+[[mechanical.item]]
+id = "print_rotation_pitch"
+name = "Rotation_Pitch_SO101 (Shoulder Turret)"
+category = "printed"
+acquisition = "to_print"
+count = 2
+spare_count = 0
+mesh = "Rotation_Pitch_SO101"
+spec = "59.8 x 84.2 x 46.0 mm, 68.79 cm^3, ~32-35g/ea (1x follower, 1x leader)"
+source = "TheRobotStudio/SO-ARM100 STL/SO101/Individual/Rotation_Pitch_SO101.stl (Apache-2.0)"
+unverified = true
+notes = "Connects J1 Shoulder Pan horn to J2 Shoulder Lift motor."
+
+[[mechanical.item]]
+id = "print_upper_arm"
+name = "Upper_arm_SO101 (Upper Arm Link)"
+category = "printed"
+acquisition = "to_print"
+count = 2
+spare_count = 0
+mesh = "Upper_arm_SO101"
+spec = "142.1 x 24.5 x 67.3 mm, 117.33 cm^3, ~51-57g/ea (longest part; 20% Gyroid + 4 walls for 12V follower)"
+source = "TheRobotStudio/SO-ARM100 STL/SO101/Individual/Upper_arm_SO101.stl (Apache-2.0)"
+unverified = true
+notes = "Use Place on Face in Bambu Studio on wide side plane before slicing."
+
+[[mechanical.item]]
+id = "print_under_arm"
+name = "Under_arm_SO101 (Forearm Link)"
+category = "printed"
+acquisition = "to_print"
+count = 2
+spare_count = 0
+mesh = "Under_arm_SO101"
+spec = "130.7 x 24.0 x 64.4 mm, 92.90 cm^3, ~41-46g/ea (1x follower, 1x leader)"
+source = "TheRobotStudio/SO-ARM100 STL/SO101/Individual/Under_arm_SO101.stl (Apache-2.0)"
+unverified = true
+notes = "Place on wide side plane; apply support blockers inside horizontal fastener holes."
+
+[[mechanical.item]]
+id = "print_wrist_roll_pitch"
+name = "Wrist_Roll_Pitch_SO101 (Wrist Gimbal Bracket)"
+category = "printed"
+acquisition = "to_print"
+count = 2
+spare_count = 0
+mesh = "Wrist_Roll_Pitch_SO101"
+spec = "62.3 x 35.7 x 77.8 mm, 32.30 cm^3, ~25-26g/ea (1x follower, 1x leader)"
+source = "TheRobotStudio/SO-ARM100 STL/SO101/Individual/Wrist_Roll_Pitch_SO101.stl (Apache-2.0)"
+unverified = true
+notes = "Houses J5 Wrist Roll servo; clean support material from cable channel carefully."
+
+[[mechanical.item]]
+id = "print_seeed_plate"
+name = "Seeedstudio_Mounting_Plate_SO101 (Seeed Board Mount)"
+category = "printed"
+acquisition = "to_print"
+count = 2
+spare_count = 0
+mesh = "Seeedstudio_Mounting_Plate_SO101"
+spec = "51.0 x 42.0 x 7.6 mm, 9.32 cm^3, ~7-8g/ea, 0.0% overhang (replaces WaveShare plate)"
+source = "TheRobotStudio/SO-ARM100 STL/SO101/Individual/Seeedstudio_Mounting_Plate_SO101.stl (Apache-2.0)"
+unverified = false
+notes = "Mandatory for Seeed Motor Kit Pro. Do NOT use pre-plated upstream STLs (they embed WaveShare plate)."
+
+[[mechanical.item]]
+id = "print_wrist_roll_follower"
+name = "Wrist_Roll_Follower_SO101 (Follower Fixed Gripper)"
+category = "printed"
+acquisition = "to_print"
+count = 1
+spare_count = 0
+mesh = "Wrist_Roll_Follower_SO101"
+spec = "65.2 x 52.0 x 105.4 mm, 56.62 cm^3, ~30-33g (white follower only)"
+source = "TheRobotStudio/SO-ARM100 STL/SO101/Individual/Wrist_Roll_Follower_SO101.stl (Apache-2.0)"
+unverified = true
+notes = "Fixed jaw body with integrated hex-nut recess for future optional camera."
+
+[[mechanical.item]]
+id = "print_moving_jaw"
+name = "Moving_Jaw_SO101 (Follower Moving Jaw)"
+category = "printed"
+acquisition = "to_print"
+count = 1
+spare_count = 0
+mesh = "Moving_Jaw_SO101"
+spec = "22.3 x 92.0 x 48.0 mm, 20.69 cm^3, ~13-14g (white follower only)"
+source = "TheRobotStudio/SO-ARM100 STL/SO101/Individual/Moving_Jaw_SO101.stl (Apache-2.0)"
+unverified = true
+notes = "Mounted directly to Follower J6 output horn."
+
+[[mechanical.item]]
+id = "print_wrist_roll_leader"
+name = "Wrist_Roll_SO101 (Leader Wrist Hub)"
+category = "printed"
+acquisition = "to_print"
+count = 1
+spare_count = 0
+mesh = "Wrist_Roll_SO101"
+spec = "65.2 x 52.0 x 42.8 mm, 39.82 cm^3, ~22-24g (black leader only)"
+source = "TheRobotStudio/SO-ARM100 STL/SO101/Individual/Wrist_Roll_SO101.stl (Apache-2.0)"
+unverified = true
+notes = "Leader wrist mounting hub."
+
+[[mechanical.item]]
+id = "print_handle_leader"
+name = "Handle_SO101 (Leader Teleop Handle)"
+category = "printed"
+acquisition = "to_print"
+count = 1
+spare_count = 0
+mesh = "Handle_SO101"
+spec = "88.1 x 25.0 x 60.1 mm, 69.63 cm^3, ~24-28g (black leader only)"
+source = "TheRobotStudio/SO-ARM100 STL/SO101/Individual/Handle_SO101.stl (Apache-2.0)"
+unverified = true
+notes = "Ergonomic operator grip for teleoperation."
+
+[[mechanical.item]]
+id = "print_trigger_leader"
+name = "Trigger_SO101 (Leader Gripper Trigger)"
+category = "printed"
+acquisition = "to_print"
+count = 1
+spare_count = 0
+mesh = "Trigger_SO101"
+spec = "42.0 x 61.0 x 32.0 mm, 11.16 cm^3, ~8-9g (black leader only)"
+source = "TheRobotStudio/SO-ARM100 STL/SO101/Individual/Trigger_SO101.stl (Apache-2.0)"
+unverified = true
+notes = "Finger trigger driving Leader J6 encoder."
+
+[[mechanical.item]]
+id = "print_mount_helper"
+name = "Mount Helper Assembly Jig v2"
+category = "printed"
+acquisition = "optional"
+count = 1
+spare_count = 0
+mesh = "mount_helper_v2"
+spec = "Optional alignment jig from Optional/Mount_Helper/stl/mount_helper v2.stl"
+source = "TheRobotStudio/SO-ARM100 Optional/Mount_Helper/ (Apache-2.0)"
+unverified = false
+notes = "Recommended 1x print to ease servo holder insertion."
+
+[[mechanical.item]]
+id = "printed_wrist_cam_mount"
+name = "SO-ARM101 32x32 UVC Wrist Camera Mount (Hex-Nut Adapter)"
+category = "printed"
+acquisition = "to_print"
+count = 1
+spare_count = 0
+mesh = "SO-ARM101_camera_wrist_mount"
+spec = "66.1 x 42.6 x 35.0 mm (3,476 tris); print on Plate 2 (white follower) with tree supports and per-object 40% infill override for camera rigidity"
+source = "TheRobotStudio/SO-ARM100 Optional/SO101_Wrist_Cam_Hex-Nut_Mount_32x32_UVC_Module/stl/SO-ARM101_camera_wrist_mount.stl (Apache-2.0)"
+unverified = false
+notes = "Pre-printed in Phase 1 so adding a 32x32 UVC wrist camera later needs no reprinting or Motor 6 disassembly."
+
+[[mechanical.item]]
+id = "wrist_cam_m3x8_screw"
+name = "M3x8mm Machine Screws (Wrist Camera Mount)"
+category = "fastener"
+acquisition = "to_buy"
+count = 2
+spare_count = 4
+spec = "ISO 7045 M3x8mm Phillips pan-head machine screws (2 required + 4 spare) securing printed_wrist_cam_mount to Wrist_Roll_Follower_SO101"
+source = "TheRobotStudio/SO-ARM100 Optional/SO101_Wrist_Cam_Hex-Nut_Mount_32x32_UVC_Module README"
+unverified = false
+notes = "Bolts the wrist camera bracket into the pre-installed M3 hex nuts on Wrist_Roll_Follower_SO101."
+
+[[mechanical.item]]
+id = "wrist_cam_m3_hex_nut"
+name = "M3 Hex Nuts (Pre-Installed in Wrist_Roll_Follower_SO101)"
+category = "fastener"
+acquisition = "to_buy"
+count = 2
+spare_count = 4
+spec = "Standard DIN 934 M3 hex nuts (2 required + 4 spare) seated into the captive hex recesses inside Wrist_Roll_Follower_SO101.stl"
+source = "TheRobotStudio/SO-ARM100 Issue #153 & Wrist Cam Mount README"
+unverified = false
+notes = "PRE-ASSEMBLY TIP: Drop both M3 hex nuts into Wrist_Roll_Follower_SO101.stl recesses BEFORE bolting Motor 6 so attaching the camera later requires zero Motor 6 disassembly."
+
+[[mechanical.item]]
+id = "wrist_cam_uvc_32x32"
+name = "32x32mm UVC USB Camera Module (Buy Later)"
+category = "device"
+acquisition = "optional"
+count = 1
+spare_count = 0
+spec = "Standard 32x32mm board-level UVC USB webcam module (720p/30fps+); mounts onto printed_wrist_cam_mount using 4x M2 screws from spare_m2_assortment"
+source = "TheRobotStudio/SO-ARM100 Optional/SO101_Wrist_Cam_Hex-Nut_Mount_32x32_UVC_Module README"
+unverified = true
+notes = "Optional / buy later for vision-based imitation learning; mechanical bracket and captive M3 hex nuts are already staged in Phase 1."
+
+# ==============================================================================
+# PART 3: ZERO-BASE REMAINING MUST-BUY & OPTIONAL ITEMS (No Cameras in Phase 1)
+# ==============================================================================
+
+[[mechanical.item]]
+id = "filament_pla_plus"
+name = "PLA+ Filament (1.75mm, 1kg Spool: White + Black)"
+category = "consumable"
+acquisition = "to_buy"
+count = 2
+spare_count = 0
+spec = "1kg White/Light Gray (12V Follower) + 1kg Black/Charcoal (7.4V Leader); dual-arm parts+supports ~750-805g est."
+source = "TheRobotStudio/SO-ARM100 README Step 1 + STL volume analysis"
+unverified = true
+notes = "Color separation visually prevents 12V/5V arm confusion. Final weight confirmed in Bambu Studio preview."
+
+[[mechanical.item]]
+id = "table_clamp"
+name = "Table C-Clamp / F-Clamp (60-100mm Jaw)"
+category = "tool"
+acquisition = "to_buy"
+count = 4
+spare_count = 0
+spec = "4 clamps (2 per arm base), jaw opening >= desk thickness + 15mm (4-6 inch woodworking/ratchet clamp)"
+source = "TheRobotStudio/SO-ARM100 BOM (Table Clamp 4pcs)"
+unverified = true
+notes = "Usually NOT included in unprinted Arm Motor Kit Pro; verify unboxing before buying."
+
+[[mechanical.item]]
+id = "driver_ph0_ph1"
+name = "Magnetic Precision Phillips Screwdriver Set (PH #0 & PH #1)"
+category = "tool"
+acquisition = "to_buy"
+count = 1
+spare_count = 0
+spec = "Slim-shaft magnetized PH #0 (M2 motor screws) and PH #1 (96x M3x6 horn/link screws)"
+source = "TheRobotStudio/SO-ARM100 README Footnote 1"
+unverified = false
+notes = "Magnetic tips prevent dropping M2/M3 fasteners inside hollow links."
+
+[[mechanical.item]]
+id = "small_flathead_driver"
+name = "Small Flathead Screwdriver (2-3mm Blade)"
+category = "tool"
+acquisition = "to_buy"
+count = 1
+spare_count = 0
+spec = "2-3mm precision flat blade for prying tree support interfaces off printed pockets"
+source = "huggingface/lerobot so101 clean-parts guide"
+unverified = false
+notes = "Keep blade away from motor mounting ribs."
+
+[[mechanical.item]]
+id = "flush_cutter"
+name = "Precision Flush Side Cutters"
+category = "tool"
+acquisition = "to_buy"
+count = 1
+spare_count = 0
+spec = "Micro flush wire/plastic cutters for trimming tree supports and cable ties cleanly"
+source = "Standard FDM post-processing workflow"
+unverified = false
+notes = "Wear eye protection when clipping brittle PLA+ supports."
+
+[[mechanical.item]]
+id = "needle_nose_pliers"
+name = "Needle-Nose Pliers"
+category = "tool"
+acquisition = "to_buy"
+count = 1
+spare_count = 0
+spec = "Slim long-nose pliers for extracting internal support trunks inside joint cavities"
+source = "huggingface/lerobot so101 assembly guide"
+unverified = false
+notes = "Useful for gripping stubborn support bases in Wrist_Roll_Pitch_SO101."
+
+[[mechanical.item]]
+id = "precision_tweezers"
+name = "Precision ESD Tweezers (Curved / Fine Tip)"
+category = "tool"
+acquisition = "to_buy"
+count = 1
+spare_count = 0
+spec = "Fine-tip stainless tweezers for seating JST-5264-3P bus plugs in J5 wrist cavity"
+source = "SO-ARM100 J5 assembly best practice"
+unverified = false
+notes = "Prevents tugging directly on 3-pin servo bus wires."
+
+[[mechanical.item]]
+id = "deburr_sandpaper"
+name = "Deburring Tool + Sandpaper (#220 & #400)"
+category = "tool"
+acquisition = "to_buy"
+count = 1
+spare_count = 0
+spec = "Swivel deburring blade + #220/#400 grit abrasive sheets for brim cleanup and servo pocket tuning"
+source = "SO-ARM100 Issue #120 tolerance troubleshooting"
+unverified = false
+notes = "Lightly chamfer tight servo slots if Gauge_0 fit is borderline."
+
+[[mechanical.item]]
+id = "bed_scraper"
+name = "Plastic Build-Plate Scraper"
+category = "tool"
+acquisition = "to_buy"
+count = 1
+spare_count = 0
+spec = "Replaceable plastic blade scraper safe for Bambu Lab X2D Textured PEI plate"
+source = "TheRobotStudio/SO-ARM100 Step 5 / Bambu Textured PEI care"
+unverified = false
+notes = "Do not use sharp metal blades on Textured PEI."
+
+[[mechanical.item]]
+id = "bed_clean_consumables"
+name = "99% IPA + Microfiber Cloth + Mild Dish Soap"
+category = "consumable"
+acquisition = "to_buy"
+count = 1
+spare_count = 0
+spec = "Build-plate degreasing kit for reliable PLA+ adhesion on Textured PEI (glue stick optional)"
+source = "Bambu Textured PEI maintenance guide"
+unverified = false
+notes = "Wash with warm water + mild dish soap when adhesion drops; wipe with 99% IPA between plates."
+
+[[mechanical.item]]
+id = "spare_m3x6"
+name = "Spare M3x6mm Phillips Pan-Head Machine Screws (ISO 7045)"
+category = "fastener"
+acquisition = "to_buy"
+count = 1
+spare_count = 100
+spec = "100-piece pack of M3x6mm Phillips pan-head steel machine screws (matches PH #1 driver)"
+source = "huggingface/lerobot so101 fastener audit"
+unverified = false
+notes = "Covers Follower's 50-screw requirement and stripped/dropped screws."
+
+[[mechanical.item]]
+id = "spare_m2_assortment"
+name = "Spare M2x6mm Self-Tapping & Machine Screw Assortment"
+category = "fastener"
+acquisition = "to_buy"
+count = 1
+spare_count = 100
+spec = "50x PA2x6/PB2x6 self-tapping + 50x M2x6 machine pan-head screws (matches PH #0 driver)"
+source = "SO101 STEP vs lerobot fastener audit"
+unverified = true
+notes = "Compare pitch against kit-included M2 screws before using spares."
+
+[[mechanical.item]]
+id = "safety_labeling_kit"
+name = "Color Electrical/Masking Tape (Red + Blue) + Permanent Marker"
+category = "consumable"
+acquisition = "to_buy"
+count = 1
+spare_count = 0
+spec = "RED tape for 12V Follower PSU/jack/board, BLUE tape for 5V Leader PSU/jack/board, marker for F1-F6 & L1-L6 IDs"
+source = "SO-ARM100 Issue #174 12V/5V safety mitigation"
+unverified = false
+notes = "MANDATORY SAFETY ITEM. Apply before plugging in either power supply."
+
+[[mechanical.item]]
+id = "multimeter"
+name = "Entry-Level Digital Multimeter"
+category = "tool"
+acquisition = "to_buy"
+count = 1
+spare_count = 0
+spec = "DC voltage (>=20V range) + continuity check to verify 5V (4.8-5.3V) and 12V (11.5-12.5V) center-positive plugs"
+source = "Pre-power safety verification standard"
+unverified = false
+notes = "Measure both PSUs unloaded before connecting to Seeed driver boards."
+
+[[mechanical.item]]
+id = "power_strip"
+name = "Individually Switched Surge Power Strip (3+ Outlets)"
+category = "tool"
+acquisition = "to_buy"
+count = 1
+spare_count = 0
+spec = "Independent rocker switches for 5V Leader PSU and 12V Follower PSU emergency cut-off"
+source = "Benchtop robotics bring-up safety"
+unverified = false
+notes = "Allows instant one-finger cut-off if a servo binds during first calibration."
+
+[[mechanical.item]]
+id = "ac_plug_adapter"
+name = "Regional AC Wall Plug Adapter / Certified Replacement PSU"
+category = "device"
+acquisition = "to_buy"
+count = 2
+spare_count = 0
+spec = "Type C/F grounded adapter (if kit PSUs are 100-240V universal with non-local prongs) or certified 5V 5A + 12V 5A+ bricks"
+source = "Import kit electrical check"
+unverified = true
+notes = "Inspect kit PSU input voltage label (100-240V 50/60Hz) and plug geometry on arrival."
+
+[[mechanical.item]]
+id = "cable_ties"
+name = "Small Cable Ties (100x2.5mm) / Velcro Straps"
+category = "consumable"
+acquisition = "to_buy"
+count = 1
+spare_count = 50
+spec = "Pack of 50-100 nylon zip ties or hook-and-loop straps for USB-C/DC strain relief"
+source = "SO-ARM100 assembly wiring guide"
+unverified = false
+notes = "Do not over-tighten ties across moving joint loops."
+
+[[mechanical.item]]
+id = "filament_dry_storage"
+name = "Resealable Filament Zip Bags + Silica Gel Desiccant"
+category = "consumable"
+acquisition = "to_buy"
+count = 2
+spare_count = 0
+spec = "2 airtight storage sets for 1kg spools to keep PLA+ dry and preserve tight servo-hole tolerances"
+source = "SO-ARM100 Issue #120"
+unverified = false
+notes = "Wet PLA+ strings and shrinks servo press-fit holes."
+
+[[mechanical.item]]
+id = "stock_desk_protector"
+name = "Anti-Slip Silicone / EVA Clamp Pad Strip"
+category = "stock"
+acquisition = "optional"
+count = 1
+spare_count = 0
+spec = "2-3mm silicone or EVA sheet cut into 4x pads under desk clamps to protect tabletop and improve grip"
+source = "Workbench setup best practice"
+unverified = false
+notes = "Optional cut-to-size sheet stock placed between clamp jaws and desk surface."
+
+[[mechanical.item]]
+id = "support_for_pla"
+name = "Dedicated Support Interface Filament (Bambu Support for PLA / PETG)"
+category = "consumable"
+acquisition = "optional"
+count = 1
+spare_count = 0
+spec = "1kg spool loaded into X2D secondary nozzle for zero-Z-distance breakaway support interfaces"
+source = "Bambu Lab X2D dual-nozzle workflow"
+unverified = false
+notes = "Dramatically improves joint pocket surface finish with minimal purge waste on X2D."
+
+[[mechanical.item]]
+id = "threadlocker_vc3"
+name = "Plastic-Safe Threadlocker (Vibra-Tite VC-3)"
+category = "consumable"
+acquisition = "optional"
+count = 1
+spare_count = 0
+spec = "Vibration-damping polymer threadmate safe for PLA/ABS (NEVER use anaerobic Loctite 242/243 near PLA)"
+source = "Community robotics assembly safety advisory"
+unverified = false
+notes = "Optional for M3 horn center screws; strictly avoid standard cyanoacrylate or anaerobic threadlockers on PLA."
+
+# ==============================================================================
+# ELECTRICAL PIN RATINGS & BUS PASS-THROUGH DEFINITIONS
+# ==============================================================================
+
+[electrical]
+seeed_driver_dc_passthrough = true
+leader_supply_nominal_v = 5.0
+follower_supply_nominal_v = 12.0
+bus_topology = "half-duplex-uart-daisy-chain"
+notes = "Seeed Studio Bus Servo Driver Board passes DC barrel input straight to 3-pin SERVO_BUS_VCC with zero voltage regulation."
+
+[rating."leader_servo_1.VDD"]
+component = "Leader J1 Shoulder Pan (STS3215 7.4V 1:191)"
+arm = "leader"
+abs_min_v = 4.8
+abs_max_v = 8.4
+nominal_v = 5.0
+rated_ma = 450.0
+abs_max_ma = 1500.0
+unverified = false
+
+[rating."leader_servo_2.VDD"]
+component = "Leader J2 Shoulder Lift (STS3215 7.4V 1:345)"
+arm = "leader"
+abs_min_v = 4.8
+abs_max_v = 8.4
+nominal_v = 5.0
+rated_ma = 550.0
+abs_max_ma = 1500.0
+unverified = false
+
+[rating."leader_servo_3.VDD"]
+component = "Leader J3 Elbow Flex (STS3215 7.4V 1:191)"
+arm = "leader"
+abs_min_v = 4.8
+abs_max_v = 8.4
+nominal_v = 5.0
+rated_ma = 450.0
+abs_max_ma = 1500.0
+unverified = false
+
+[rating."leader_servo_4.VDD"]
+component = "Leader J4 Wrist Flex (STS3215 7.4V 1:147)"
+arm = "leader"
+abs_min_v = 4.8
+abs_max_v = 8.4
+nominal_v = 5.0
+rated_ma = 350.0
+abs_max_ma = 1500.0
+unverified = false
+
+[rating."leader_servo_5.VDD"]
+component = "Leader J5 Wrist Roll (STS3215 7.4V 1:147)"
+arm = "leader"
+abs_min_v = 4.8
+abs_max_v = 8.4
+nominal_v = 5.0
+rated_ma = 350.0
+abs_max_ma = 1500.0
+unverified = false
+
+[rating."leader_servo_6.VDD"]
+component = "Leader J6 Gripper Trigger (STS3215 7.4V 1:147)"
+arm = "leader"
+abs_min_v = 4.8
+abs_max_v = 8.4
+nominal_v = 5.0
+rated_ma = 300.0
+abs_max_ma = 1500.0
+unverified = false
+
+[rating."follower_servo_1.VDD"]
+component = "Follower J1 Shoulder Pan (STS3215 12V 1:345 Pro)"
+arm = "follower"
+abs_min_v = 9.0
+abs_max_v = 12.6
+nominal_v = 12.0
+rated_ma = 700.0
+abs_max_ma = 2200.0
+unverified = false
+
+[rating."follower_servo_2.VDD"]
+component = "Follower J2 Shoulder Lift (STS3215 12V 1:345 Pro)"
+arm = "follower"
+abs_min_v = 9.0
+abs_max_v = 12.6
+nominal_v = 12.0
+rated_ma = 950.0
+abs_max_ma = 2200.0
+unverified = false
+
+[rating."follower_servo_3.VDD"]
+component = "Follower J3 Elbow Flex (STS3215 12V 1:345 Pro)"
+arm = "follower"
+abs_min_v = 9.0
+abs_max_v = 12.6
+nominal_v = 12.0
+rated_ma = 800.0
+abs_max_ma = 2200.0
+unverified = false
+
+[rating."follower_servo_4.VDD"]
+component = "Follower J4 Wrist Flex (STS3215 12V 1:345 Pro)"
+arm = "follower"
+abs_min_v = 9.0
+abs_max_v = 12.6
+nominal_v = 12.0
+rated_ma = 600.0
+abs_max_ma = 2200.0
+unverified = false
+
+[rating."follower_servo_5.VDD"]
+component = "Follower J5 Wrist Roll (STS3215 12V 1:345 Pro)"
+arm = "follower"
+abs_min_v = 9.0
+abs_max_v = 12.6
+nominal_v = 12.0
+rated_ma = 550.0
+abs_max_ma = 2200.0
+unverified = false
+
+[rating."follower_servo_6.VDD"]
+component = "Follower J6 Gripper Jaw (STS3215 12V 1:345 Pro)"
+arm = "follower"
+abs_min_v = 9.0
+abs_max_v = 12.6
+nominal_v = 12.0
+rated_ma = 650.0
+abs_max_ma = 2200.0
+unverified = false
+
+[rating."seeed_driver_leader.DC_IN"]
+component = "Seeed Bus Servo Driver Board (Leader — Passthrough)"
+arm = "leader"
+abs_min_v = 4.8
+abs_max_v = 8.4
+nominal_v = 5.0
+rated_ma = 4000.0
+abs_max_ma = 5000.0
+unverified = false
+
+[rating."seeed_driver_follower.DC_IN"]
+component = "Seeed Bus Servo Driver Board (Follower — Passthrough)"
+arm = "follower"
+abs_min_v = 9.0
+abs_max_v = 12.6
+nominal_v = 12.0
+rated_ma = 5000.0
+abs_max_ma = 6000.0
+unverified = false
+
+[rating."psu_5v.VOUT"]
+component = "5V Leader Power Adapter Output"
+arm = "leader"
+abs_min_v = 4.75
+abs_max_v = 5.25
+nominal_v = 5.0
+rated_ma = 4000.0
+abs_max_ma = 5000.0
+unverified = true
+
+[rating."psu_12v.VOUT"]
+component = "12V Follower Power Adapter Output"
+arm = "follower"
+abs_min_v = 11.4
+abs_max_v = 12.6
+nominal_v = 12.0
+rated_ma = 5000.0
+abs_max_ma = 6000.0
+unverified = true
+
+# ==============================================================================
+# UNCERTAIN PARAMETERS TO RESOLVE AT UNBOXING / SLICING
+# ==============================================================================
+
+[uncertain.psu_5v_current_a]
+item_id = "psu_5v_leader"
+nominal = 4.0
+min = 2.0
+max = 5.0
+unit = "A"
+resolution = "Read output amperage printed on kit 5V adapter label upon unboxing."
+
+[uncertain.psu_12v_current_a]
+item_id = "psu_12v_follower"
+nominal = 5.0
+min = 3.0
+max = 6.0
+unit = "A"
+resolution = "Read output amperage printed on kit 12V adapter label upon unboxing."
+
+[uncertain.m3x6_kit_count]
+item_id = "screw_m3x6_kit"
+nominal = 96.0
+min = 84.0
+max = 120.0
+unit = "pcs"
+resolution = "Count included M3x6mm Phillips screws before Follower assembly (50 required on Follower alone)."
+
+[uncertain.m2_screw_diameter_mm]
+item_id = "screw_m2_kit"
+nominal = 2.0
+min = 1.85
+max = 2.1
+unit = "mm"
+resolution = "Measure major diameter and check self-tapping vs machine thread profile upon unboxing."
+
+[uncertain.table_clamps_included]
+item_id = "table_clamp"
+nominal = 0.0
+min = 0.0
+max = 4.0
+unit = "pcs"
+resolution = "Confirm whether kit box includes desk clamps; purchase 4x 60-100mm clamps if absent."
+
+[uncertain.pla_plus_sliced_mass_g]
+item_id = "filament_pla_plus"
+nominal = 780.0
+min = 480.0
+max = 850.0
+unit = "g"
+resolution = "Confirm exact filament weight in Bambu Studio (X2D 0.20mm, 3-4 walls, 15-20% Gyroid + tree supports)."

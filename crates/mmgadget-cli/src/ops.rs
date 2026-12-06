@@ -617,17 +617,7 @@ fn execute_verify(root: &Path, opts: &VerifyOptions) -> Result<VerifyExecution, 
                 )
             })?;
 
-            let ok_flag = parsed.get("ok").and_then(JsonValue::as_bool);
-            let pass_flag = parsed.get("pass").and_then(JsonValue::as_bool);
-            let pc_pass_flag = parsed
-                .get("print_check")
-                .and_then(|pc| pc.get("pass"))
-                .and_then(JsonValue::as_bool);
-
-            cad_pass = out.exit_code == 0
-                && ok_flag != Some(false)
-                && pass_flag != Some(false)
-                && pc_pass_flag != Some(false);
+            cad_pass = evaluate_cad_report_pass(out.exit_code, &parsed);
 
             if !cad_pass {
                 let err_msg = parsed
@@ -1673,6 +1663,25 @@ fn append_stderr(dst: &mut String, src: &str) {
     }
 }
 
+fn evaluate_cad_report_pass(exit_code: i32, parsed: &JsonValue) -> bool {
+    let ok_flag = parsed.get("ok").and_then(JsonValue::as_bool);
+    let pass_flag = parsed.get("pass").and_then(JsonValue::as_bool);
+    let pc_pass_flag = parsed
+        .get("print_check")
+        .and_then(|pc| pc.get("pass"))
+        .and_then(JsonValue::as_bool);
+    let dfm_pass_flag = parsed
+        .get("dfm")
+        .and_then(|d| d.get("pass"))
+        .and_then(JsonValue::as_bool);
+
+    exit_code == 0
+        && ok_flag != Some(false)
+        && pass_flag != Some(false)
+        && pc_pass_flag != Some(false)
+        && dfm_pass_flag != Some(false)
+}
+
 fn truncate_str(s: &str, max_len: usize) -> String {
     if s.chars().count() <= max_len {
         s.to_owned()
@@ -1680,5 +1689,27 @@ fn truncate_str(s: &str, max_len: usize) -> String {
         let mut out: String = s.chars().take(max_len).collect();
         out.push_str("...");
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn evaluate_cad_report_accepts_print_check_and_dfm_pass_keys() {
+        let pc_pass = parse_json(r#"{"ok":true,"print_check":{"pass":true}}"#).unwrap();
+        assert!(evaluate_cad_report_pass(0, &pc_pass));
+
+        let pc_fail = parse_json(r#"{"ok":true,"print_check":{"pass":false}}"#).unwrap();
+        assert!(!evaluate_cad_report_pass(0, &pc_fail));
+
+        let dfm_pass = parse_json(r#"{"ok":true,"dfm":{"pass":true}}"#).unwrap();
+        assert!(evaluate_cad_report_pass(0, &dfm_pass));
+
+        let dfm_fail = parse_json(r#"{"ok":true,"dfm":{"pass":false}}"#).unwrap();
+        assert!(!evaluate_cad_report_pass(0, &dfm_fail));
+
+        assert!(!evaluate_cad_report_pass(2, &dfm_pass));
     }
 }

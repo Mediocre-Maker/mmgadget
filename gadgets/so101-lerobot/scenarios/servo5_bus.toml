@@ -1,0 +1,38 @@
+[scenario]
+id = "so101.servo5_bus"
+title = "J5 Wrist Roll 3-Pin Bus Pinch vs Full-Turn Calibration"
+summary = "Distinguishes a true physical J5 (wrist_roll) 3-pin cable pinch/open fault from normal full-turn calibration behavior where J5 uses the fixed 0..4095 encoder span."
+hazard_level = "medium"
+reference = "TheRobotStudio/SO-ARM100 J5 cable routing note & huggingface/lerobot calibration"
+
+[[variant]]
+id = "normal_full_turn_calib"
+label = "Normal J5 Full-Turn Calibration (0..4095 Fixed Range)"
+expected_pass = true
+leader_supply_v = 5.0
+leader_psu_rated_ma = 4000.0
+leader_psu_internal_ohm = 0.06
+leader_load_ma = 1100.0
+follower_supply_v = 12.0
+follower_psu_rated_ma = 5000.0
+follower_psu_internal_ohm = 0.05
+follower_load_ma = 2100.0
+j5_bus_open = false
+j5_calibration_full_turn = true
+notes = "PASS: All 6 servos reply to UART ping (IDs 1-6). During lerobot-calibrate, J5 (wrist_roll) is a full-turn joint and keeps a fixed 0..4095 range without min/max sweeps."
+
+[[variant]]
+id = "j5_cable_pinched_open"
+label = "FAULT: J5 3-Pin Bus Cable Pinched / Open Circuit"
+expected_pass = false
+leader_supply_v = 5.0
+leader_psu_rated_ma = 4000.0
+leader_psu_internal_ohm = 0.06
+leader_load_ma = 950.0
+follower_supply_v = 12.0
+follower_psu_rated_ma = 5000.0
+follower_psu_internal_ohm = 0.05
+follower_load_ma = 1600.0
+j5_bus_open = true
+j5_calibration_full_turn = false
+notes = "FAIL: Pinched or unseated 3-pin JST cable at Wrist_Roll_Pitch_SO101 severs the daisy chain at J5, causing both J5 and downstream J6 to drop offline (0V/no UART ACK)."

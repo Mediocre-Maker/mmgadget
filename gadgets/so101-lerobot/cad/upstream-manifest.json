@@ -1,0 +1,177 @@
+{
+  "schema_version": "1.0.0",
+  "upstream": {
+    "repository": "https://github.com/TheRobotStudio/SO-ARM100",
+    "branch": "main",
+    "commit": "141aea7bcac2744d92998e30268c413202a56f96",
+    "license": "Apache-2.0",
+    "excluded_files": [
+      "STL/SO101/Individual/WaveShare_Mounting_Plate_SO101.stl",
+      "STL/SO101/Individual/SO101 Assembly.stl"
+    ]
+  },
+  "file_count": 20,
+  "total_bytes": 6989480,
+  "files": [
+    {
+      "group": "gauge",
+      "local_path": "cad/meshes/gauges/Gauge_0.STL",
+      "upstream_path": "STL/Gauges/Gauge_0.STL",
+      "bytes": 88384,
+      "triangles": 1766,
+      "sha256": "ba5b60f80ac9a47b1ba92c8c7d28e3128717e9497f6cc289f8d1e31a0243eb41"
+    },
+    {
+      "group": "gauge",
+      "local_path": "cad/meshes/gauges/Gauge_tight_1.STL",
+      "upstream_path": "STL/Gauges/Gauge_tight_1.STL",
+      "bytes": 20884,
+      "triangles": 416,
+      "sha256": "8cc075ed3ead3a7de08fbfd15e44e9be0fae61798b8672ebff1df2005ff918dc"
+    },
+    {
+      "group": "gauge",
+      "local_path": "cad/meshes/gauges/Lego_Size_Test_02_zero.STL",
+      "upstream_path": "STL/Gauges/Lego_Size_Test_02_zero.STL",
+      "bytes": 70784,
+      "triangles": 1414,
+      "sha256": "f4e77c8e872fc7b20f014c53c0d9064ab70f76a5125cdee19e79e282d575a12d"
+    },
+    {
+      "group": "gauge",
+      "local_path": "cad/meshes/gauges/Lego_Size_Test_02_minuspoint1.STL",
+      "upstream_path": "STL/Gauges/Lego_Size_Test_02_minuspoint1.STL",
+      "bytes": 39184,
+      "triangles": 782,
+      "sha256": "8ba003d668b410d1adf06c78cf7f6f83f59ecb497299dc446dd2b933f3b8d098"
+    },
+    {
+      "group": "part",
+      "local_path": "cad/meshes/parts/Base_SO101.stl",
+      "upstream_path": "STL/SO101/Individual/Base_SO101.stl",
+      "bytes": 477984,
+      "triangles": 9558,
+      "sha256": "19f3c6baafc23a3bc92805762e906df9514d1008be84d490a90a9096ffdcf3c8"
+    },
+    {
+      "group": "part",
+      "local_path": "cad/meshes/parts/Base_motor_holder_SO101.stl",
+      "upstream_path": "STL/SO101/Individual/Base_motor_holder_SO101.stl",
+      "bytes": 340884,
+      "triangles": 6816,
+      "sha256": "e10eb1296560bc00dca91af5f35d9be637be026a5b544c0ebfcac51501aa3c70"
+    },
+    {
+      "group": "part",
+      "local_path": "cad/meshes/parts/Motor_holder_SO101_Base.stl",
+      "upstream_path": "STL/SO101/Individual/Motor_holder_SO101_Base.stl",
+      "bytes": 292784,
+      "triangles": 5854,
+      "sha256": "f9971aa805e2d6fb61726d2787e752a6fe0ff21d3c66023296ee4c57a2b100a4"
+    },
+    {
+      "group": "part",
+      "local_path": "cad/meshes/parts/Motor_holder_SO101_Wrist.stl",
+      "upstream_path": "STL/SO101/Individual/Motor_holder_SO101_Wrist.stl",
+      "bytes": 400584,
+      "triangles": 8010,
+      "sha256": "936c84ed2c918b3ec14e2c3ec3f742f47bed10a4e3d0a2c9bf7869d0a2a55149"
+    },
+    {
+      "group": "part",
+      "local_path": "cad/meshes/parts/Rotation_Pitch_SO101.stl",
+      "upstream_path": "STL/SO101/Individual/Rotation_Pitch_SO101.stl",
+      "bytes": 334884,
+      "triangles": 6696,
+      "sha256": "5ef34a5420071627d01323be13e80b7ac8af0760c72d8382c0664c914f281800"
+    },
+    {
+      "group": "part",
+      "local_path": "cad/meshes/parts/Upper_arm_SO101.stl",
+      "upstream_path": "STL/SO101/Individual/Upper_arm_SO101.stl",
+      "bytes": 401984,
+      "triangles": 8038,
+      "sha256": "96333913c296b13ecb1c81e63e57e4352fb6b5dea7722c84ec1fbd5073e23865"
+    },
+    {
+      "group": "part",
+      "local_path": "cad/meshes/parts/Under_arm_SO101.stl",
+      "upstream_path": "STL/SO101/Individual/Under_arm_SO101.stl",
+      "bytes": 525484,
+      "triangles": 10508,
+      "sha256": "537b03e68ff7c061da4cc70bf0b5a61018a76c00bccc72d61f022d1644230db5"
+    },
+    {
+      "group": "part",
+      "local_path": "cad/meshes/parts/Wrist_Roll_Pitch_SO101.stl",
+      "upstream_path": "STL/SO101/Individual/Wrist_Roll_Pitch_SO101.stl",
+      "bytes": 851884,
+      "triangles": 17036,
+      "sha256": "14eb2f45ab1b279025ed2aea358f0091aad6aff967faef58527fd216f28fb6e5"
+    },
+    {
+      "group": "part",
+      "local_path": "cad/meshes/parts/Seeedstudio_Mounting_Plate_SO101.stl",
+      "upstream_path": "STL/SO101/Individual/Seeedstudio_Mounting_Plate_SO101.stl",
+      "bytes": 97684,
+      "triangles": 1952,
+      "sha256": "96942f7245dd3b384090b228d2e37c18b7dc92f14295f7036a421fcd78e5090b"
+    },
+    {
+      "group": "part",
+      "local_path": "cad/meshes/parts/Wrist_Roll_Follower_SO101.stl",
+      "upstream_path": "STL/SO101/Individual/Wrist_Roll_Follower_SO101.stl",
+      "bytes": 602884,
+      "triangles": 12056,
+      "sha256": "3f47a4b889b95a4c71046bda9ddfc9399d96d80a57ad7fc079700e240323a302"
+    },
+    {
+      "group": "part",
+      "local_path": "cad/meshes/parts/Moving_Jaw_SO101.stl",
+      "upstream_path": "STL/SO101/Individual/Moving_Jaw_SO101.stl",
+      "bytes": 563084,
+      "triangles": 11260,
+      "sha256": "403763bbab8656cc7ce5ea6374741d0860bd19426b5b4b0041de3a2c1275f90b"
+    },
+    {
+      "group": "part",
+      "local_path": "cad/meshes/parts/Wrist_Roll_SO101.stl",
+      "upstream_path": "STL/SO101/Individual/Wrist_Roll_SO101.stl",
+      "bytes": 307984,
+      "triangles": 6158,
+      "sha256": "de3a65044dd4ae8bcb9659d8ca2b49598e3f5571edf89f45ad975e9776a7ffee"
+    },
+    {
+      "group": "part",
+      "local_path": "cad/meshes/parts/Handle_SO101.stl",
+      "upstream_path": "STL/SO101/Individual/Handle_SO101.stl",
+      "bytes": 561084,
+      "triangles": 11220,
+      "sha256": "fb8757bdff009c04c207481dd664813ccdac2ad989acea6057df780b52327281"
+    },
+    {
+      "group": "part",
+      "local_path": "cad/meshes/parts/Trigger_SO101.stl",
+      "upstream_path": "STL/SO101/Individual/Trigger_SO101.stl",
+      "bytes": 448084,
+      "triangles": 8960,
+      "sha256": "48ecec3a3710cffdc0ae96d28547e49ddf4cbc93ccd915be7549f78e00ad2850"
+    },
+    {
+      "group": "optional",
+      "local_path": "cad/meshes/optional/mount_helper_v2.stl",
+      "upstream_path": "Optional/Mount_Helper/stl/mount_helper v2.stl",
+      "bytes": 389084,
+      "triangles": 7780,
+      "sha256": "6b952e588c88913d9a5c58dcfe3fdf190ca4567b87c623bdd5f4e7e34585f994"
+    },
+    {
+      "group": "optional",
+      "local_path": "cad/meshes/optional/SO-ARM101_camera_wrist_mount.stl",
+      "upstream_path": "Optional/SO101_Wrist_Cam_Hex-Nut_Mount_32x32_UVC_Module/stl/SO-ARM101_camera_wrist_mount.stl",
+      "bytes": 173884,
+      "triangles": 3476,
+      "sha256": "e17a626158951ac8cdf8d960962c1a3c8bf23b64635a02f88b62016fe895cef8"
+    }
+  ]
+}
