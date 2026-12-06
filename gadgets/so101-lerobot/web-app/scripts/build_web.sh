@@ -12,27 +12,35 @@ DIST_DIR="${WEBAPP_DIR}/dist/web"
 WEB_ASSETS_MESHES="${WEBAPP_DIR}/web/assets/meshes"
 WEB_ASSETS_DATA="${WEBAPP_DIR}/web/assets/data"
 
-echo "[1/6] Converting vendored SO-101 STLs -> compact Y-up meter GLB meshes..."
-rm -rf "${WEB_ASSETS_MESHES}" "${WEB_ASSETS_DATA}"
-mkdir -p "${WEB_ASSETS_MESHES}" "${WEB_ASSETS_DATA}"
+echo "[1/6] Converting vendored SO-101 STLs -> compact Y-up meter GLB meshes (preserving bom/*.glb)..."
+rm -f "${WEB_ASSETS_MESHES}"/*.glb
+rm -rf "${WEB_ASSETS_DATA}"
+mkdir -p "${WEB_ASSETS_MESHES}/bom" "${WEB_ASSETS_DATA}"
 python3 "${GADGET_DIR}/scripts/stl_to_glb.py" \
   --gadget-dir "${GADGET_DIR}" \
   --out-dir "${WEB_ASSETS_MESHES}"
+
+if ! compgen -G "${WEB_ASSETS_MESHES}/bom/*.glb" >/dev/null; then
+  echo "Error: missing non-printed BOM GLB assets in ${WEB_ASSETS_MESHES}/bom/" >&2
+  exit 1
+fi
 
 cp "${GADGET_DIR}/bom/so101_pro.toml" "${WEB_ASSETS_DATA}/so101_pro.toml"
 cp "${GADGET_DIR}/scenarios/power_mismatch.toml" "${WEB_ASSETS_DATA}/power_mismatch.toml"
 cp "${GADGET_DIR}/scenarios/brownout.toml" "${WEB_ASSETS_DATA}/brownout.toml"
 cp "${GADGET_DIR}/scenarios/servo5_bus.toml" "${WEB_ASSETS_DATA}/servo5_bus.toml"
 
-echo "[2/6] Preparing dist/web/ static shell and assets..."
-rm -rf "${DIST_DIR}"
+echo "[2/6] Preparing dist/web/ static shell and assets (in-place, preserving dir inode)..."
+mkdir -p "${DIST_DIR}"
+find "${DIST_DIR}" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
 mkdir -p "${DIST_DIR}/pkg/webgpu" "${DIST_DIR}/pkg/webgl2" \
-         "${DIST_DIR}/assets/meshes" "${DIST_DIR}/assets/data"
+         "${DIST_DIR}/assets/meshes/bom" "${DIST_DIR}/assets/data"
 
 cp "${WEBAPP_DIR}/web/index.html" "${DIST_DIR}/index.html"
 cp "${WEBAPP_DIR}/web/app.js" "${DIST_DIR}/app.js"
 cp "${WEBAPP_DIR}/web/styles.css" "${DIST_DIR}/styles.css"
 cp "${WEB_ASSETS_MESHES}"/*.glb "${DIST_DIR}/assets/meshes/"
+cp "${WEB_ASSETS_MESHES}/bom"/*.glb "${DIST_DIR}/assets/meshes/bom/"
 cp "${WEB_ASSETS_DATA}"/*.toml "${DIST_DIR}/assets/data/"
 
 build_backend() {
@@ -140,8 +148,12 @@ wasm_sizes = {
     for e in manifest_entries
     if e["path"].endswith(".wasm")
 }
+glb_entries = [e for e in manifest_entries if e["path"].endswith(".glb")]
+bom_glb_bytes = sum(e["bytes"] for e in glb_entries if e["path"].startswith("assets/meshes/bom/"))
+all_glb_bytes = sum(e["bytes"] for e in glb_entries)
 print(
     f"Verified {len(manifest_entries) + 1} bundle files (0 forbidden .stl/.3mf). "
+    f"GLBs: {len(glb_entries)} files ({all_glb_bytes / 1e6:.2f} MB total, BOM {bom_glb_bytes / 1e6:.2f} MB) | "
     f"WASM sizes (MB): {wasm_sizes} | Total: {(total_bytes + len(bm_bytes)) / 1e6:.2f} MB"
 )
 PY

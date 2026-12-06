@@ -1,0 +1,24 @@
+# 1 kg PLA+ Filament Spool (200 mm OD, 66 mm height, 55 mm hub bore)
+# Z-up mm, resting flat on bottom flange at z = 0.
+units(mm)
+
+# Bottom & top spool flanges + hub barrel with 6 radial viewing cutouts
+_bottom = pipe(100.0, 27.5, 4.2, segs=40, z0=0.0)
+_top = pipe(100.0, 27.5, 4.2, segs=40, z0=61.8)
+_hub = pipe(44.0, 27.5, 62.0, segs=36, z0=2.0)
+_windows = cyl(15.5, 72.0, segs=18) | radial(6, r=69.0, axis=z)
+
+spool_frame = _bottom
+  | add(_top)
+  | add(_hub)
+  | cut(_windows, at=(0.0, 0.0, 33.0))
+  | mat("Mat_SpoolFrame", color=(0.24, 0.25, 0.28), metallic=0.05, roughness=0.58)
+
+del("_bottom")
+del("_top")
+del("_hub")
+del("_windows")
+
+# Wound filament coil sitting between the two flanges (OD 186 mm, ID 44 mm)
+filament_coil = pipe(93.0, 44.0, 56.8, segs=44, z0=4.6)
+  | mat("Mat_FilamentPLA", color=(0.93, 0.94, 0.96), metallic=0.02, roughness=0.44)

@@ -1,0 +1,35 @@
+# DC Power Supply Brick (12V 5A Follower / 5V 4A Leader adapter housing)
+# Z-up mm, grounded at z = 0, length along X (~84 mm body + strain relief).
+units(mm)
+
+# Main chamfered matte-black adapter brick body
+brick_body = box(84.0, 44.0, 30.0, z0=0.0)
+  | bevel("all", 2.4, segs=2)
+  | cut(box(85.0, 45.0, 1.0, at=(0.0, 0.0, 15.0)) | cut(box(82.4, 42.4, 1.4, at=(0.0, 0.0, 15.0))))
+  | mat("Mat_PsuBody", color=(0.11, 0.12, 0.14), metallic=0.06, roughness=0.52)
+
+# Recessed AC figure-8 / IEC inlet socket block on -X face
+ac_inlet = box(6.0, 18.0, 11.5, at=(-40.5, 0.0, 14.0))
+  | cut(cyl(3.2, 5.0, segs=14, axis=x, at=(-42.5, -4.2, 14.0)))
+  | cut(cyl(3.2, 5.0, segs=14, axis=x, at=(-42.5, 4.2, 14.0)))
+  | mat("Mat_ConnectorBlack", color=(0.07, 0.07, 0.08), metallic=0.04, roughness=0.60)
+
+# Brass AC inlet pins inside the twin socket bores
+ac_pins = cyl(1.0, 4.2, segs=10, axis=x, at=[(-41.8, -4.2, 14.0), (-41.8, 4.2, 14.0)])
+  | mat("Mat_BrassSpline", color=(0.84, 0.68, 0.25), metallic=0.90, roughness=0.25)
+
+# Ribbed flexible strain-relief collar on +X DC cord exit
+strain_relief = cyl(5.6, 5.0, segs=16, axis=x, at=(43.5, 0.0, 13.5))
+  | add(cyl(4.6, 4.0, segs=16, axis=x, at=(47.5, 0.0, 13.5)))
+  | add(cyl(3.8, 4.0, segs=16, axis=x, at=(51.0, 0.0, 13.5)))
+  | add(cyl(3.0, 5.0, segs=14, axis=x, at=(55.0, 0.0, 13.5)))
+  | mat("Mat_RubberDark", color=(0.14, 0.14, 0.16), metallic=0.0, roughness=0.78)
+
+# High-visibility voltage safety band around brick (Red = 12V, Blue = 5V in Blender)
+voltage_band = box(16.0, 44.6, 30.3, z0=0.0, at=(14.0, 0.0, 15.15))
+  | cut(box(17.0, 42.6, 28.4, at=(14.0, 0.0, 15.15)))
+  | mat("Mat_VoltageBand", color=(0.88, 0.16, 0.16), metallic=0.05, roughness=0.40)
+
+# Top power indicator LED lens
+status_led = cyl(2.2, 1.2, segs=14, at=(28.0, 0.0, 29.8))
+  | mat("Mat_LedGreen", color=(0.15, 0.92, 0.35), metallic=0.0, roughness=0.20)

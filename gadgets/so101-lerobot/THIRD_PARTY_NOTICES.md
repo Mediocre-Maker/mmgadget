@@ -45,4 +45,14 @@ The interactive 3D web viewer under `gadgets/so101-lerobot/web-app/` is an isola
 - **`wasm-bindgen` / `js-sys` / `web-sys`** — Dual-licensed under **MIT OR Apache-2.0** (<https://github.com/rustwasm/wasm-bindgen>)
 - **`serde` / `toml` / `glam`** — Dual-licensed under **MIT OR Apache-2.0**
 
-No GPL or LGPL libraries, tools, or assets are included or required anywhere in this gadget or its build scripts.
+No GPL or LGPL libraries are linked into or required by any shipped Rust/WASM runtime binary or `web-app/scripts/build_web.sh`.
+
+---
+
+## 4. Offline-Only 3D Asset Authoring Tools (Not Shipped in Runtime)
+
+The non-printed 3D BOM `.glb` meshes in `web-app/web/assets/meshes/bom/` are original hardware models generated offline from parametric CAD sources and committed as compact glTF 2.0 binaries so `web-app/scripts/build_web.sh` runs with zero external CAD/DCC dependencies. The following offline authoring tools are **strictly design-time only** and are NEVER linked into or required by shipped Rust/WASM code:
+
+- **CadQuery 2.8.0 (`cad/bom-parts/cadquery/*.py`)** — Apache-2.0 Python API wrapping `cadquery-ocp` (LGPL-2.1) and `casadi` (LGPL-3.0). Invoked offline via `uv run --with cadquery==2.8.0` exclusively to export intermediate STL geometry for filleted tools and precision fasteners (`screwdriver_phillips`, `table_clamp`, `flush_cutter`, `multimeter`, `fasteners`).
+- **Blender 5.x (`scripts/build_bom_visuals.py`)** — GPL-3.0 offline 3D authoring suite used headless to apply PBR shading, model flexible cables/consumables, and pack compact `.glb` outputs (outputs created in Blender are owned by their author and distributed here under MIT).
+- **Forma-Pipe / `mmcad` (`cad/bom-parts/mmcad/*.forma`)** — Pure-Rust parametric polyhedral CAD engine used offline to generate mechanical envelopes (`sts3215_servo`, `seeed_driver_board`, `psu_brick`, `pla_spool`, `power_strip`, `bed_scraper`, `fastener_tray`).

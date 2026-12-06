@@ -23,11 +23,14 @@ use bevy_egui::{
 use wasm_bindgen::prelude::*;
 
 use camera::{orbit_camera_input, orbit_camera_sync};
-use scene::{detect_graphics_backend, setup_scene, update_scene_and_gizmos};
+use scene::{
+    attach_original_materials, detect_graphics_backend, pick_3d_scene_system, setup_scene,
+    update_scene_and_gizmos,
+};
 use state::AppState;
 use ui::render_ui_system;
 
-/// Core plugin registering the SO-101 3D scene, URDF FK kinematics, and Egui panels.
+/// Core plugin registering the SO-101 3D scene, URDF FK kinematics, 3D picking, and Egui panels.
 pub struct So101DigitalTwinPlugin {
     pub initial_query: Option<String>,
 }
@@ -43,8 +46,10 @@ impl Plugin for So101DigitalTwinPlugin {
                 Update,
                 (
                     detect_graphics_backend,
+                    attach_original_materials,
                     orbit_camera_input.run_if(not(egui_wants_any_pointer_input)),
                     orbit_camera_sync,
+                    pick_3d_scene_system,
                     update_scene_and_gizmos,
                 )
                     .chain(),

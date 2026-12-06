@@ -1,4 +1,5 @@
-//! 3D studio scene construction, URDF FK updates, live 12V/5V bus visuals, and 3D BOM workbench.
+//! 3D studio scene construction, real multi-material `.glb` BOM assets, URDF FK updates,
+//! live 12V/5V bus visuals, and exact ray-OBB 3D mouse hover & click picking.
 
 use std::collections::HashMap;
 
@@ -9,21 +10,29 @@ use bevy::{
     light::{CascadeShadowConfigBuilder, GlobalAmbientLight, NotShadowCaster},
     prelude::*,
     render::{render_resource::BlendState, renderer::RenderAdapterInfo},
+    window::PrimaryWindow,
 };
 use bevy_egui::{EguiGlobalSettings, PrimaryEguiContext};
-use so101_core::kinematics::{
-    ArmRole, LinkId, RigidTransform, SERVO_ATTACHMENTS, STS3215_CENTER_OFFSET_M, STS3215_SIZE_M,
-    forward_kinematics, printed_attachments,
+use so101_core::{
+    bom_assets::BOM_WORKBENCH_PLACEMENTS,
+    kinematics::{
+        ArmRole, LinkId, RigidTransform, SERVO_ATTACHMENTS, STS3215_CENTER_OFFSET_M,
+        forward_kinematics, printed_attachments,
+    },
+    picking::{CLICK_MAX_DRAG_PX, LocalAabb, Ray3, WorldObb, is_click_gesture, pick_nearest_obb},
 };
 
 use crate::{
     camera::OrbitCamera,
-    state::{AppState, AppTab},
+    state::{AppState, AppTab, AssemblyHoverInfo},
 };
 
 /// Horizontal offset separating Leader (left) and Follower (right) bases on the studio bench.
 pub const LEADER_BASE_X: f32 = -0.175;
 pub const FOLLOWER_BASE_X: f32 = 0.175;
+
+/// Half-height of `sts3215_servo_*.glb` (grounded at Y=0, total height 39.6 mm -> center at 19.8 mm).
+const STS3215_HALF_HEIGHT_M: f32 = 0.0198;
 
 #[derive(Component)]
 pub struct AssemblySceneRoot;
@@ -51,41 +60,138 @@ pub struct ArmBoardPart {
     pub role: ArmRole,
 }
 
-#[derive(Component)]
-pub struct KitBomItemVisual {
-    pub bom_id: &'static str,
-    pub base_material: Handle<StandardMaterial>,
+/// Interactive 3D pickable BOM item on the Tab 2 workbench.
+#[derive(Component, Clone, Debug)]
+pub struct BomPickable {
+    pub item_id: &'static str,
+    pub local_min: Vec3,
+    pub local_max: Vec3,
     pub focus_point: Vec3,
+}
+
+impl BomPickable {
+    pub fn local_aabb(&self) -> LocalAabb {
+        LocalAabb::new(self.local_min, self.local_max)
+    }
+}
+
+/// Interactive 3D hardware hover target in Tab 1 (Assembly) & Tab 3 (Safety).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AssemblyPickKind {
+    Servo { role: ArmRole, servo_index: u8 },
+    DriverBoard(ArmRole),
+    Psu(ArmRole),
+    ArmBase(ArmRole),
+}
+
+#[derive(Component, Clone, Debug)]
+pub struct AssemblyPickable {
+    pub kind: AssemblyPickKind,
+    pub local_min: Vec3,
+    pub local_max: Vec3,
+}
+
+impl AssemblyPickable {
+    pub fn local_aabb(&self) -> LocalAabb {
+        LocalAabb::new(self.local_min, self.local_max)
+    }
+}
+
+/// Preserves a child mesh's authentic original PBR `StandardMaterial` so hover/selection/warning
+/// highlights restore cleanly without mutating shared glTF material assets.
+#[derive(Component)]
+pub struct OriginalMaterial(pub Handle<StandardMaterial>);
+
+/// Marker set once a `SceneRoot` or mesh root has tagged all of its descendant meshes with `OriginalMaterial`.
+#[derive(Component)]
+pub struct MaterialsIndexed;
+
+/// Lazily caches warm amber (hover) and bright cyan (selected) emissive-tinted material clones
+/// keyed by each original `StandardMaterial` asset ID.
+#[derive(Resource, Default)]
+pub struct MaterialHighlightCache {
+    variants: HashMap<AssetId<StandardMaterial>, (Handle<StandardMaterial>, Handle<StandardMaterial>)>,
+}
+
+impl MaterialHighlightCache {
+    fn get_or_create(
+        &mut self,
+        orig_handle: &Handle<StandardMaterial>,
+        materials: &mut Assets<StandardMaterial>,
+    ) -> Option<(Handle<StandardMaterial>, Handle<StandardMaterial>)> {
+        let id = orig_handle.id();
+        if let Some(pair) = self.variants.get(&id) {
+            return Some(pair.clone());
+        }
+        let orig = materials.get(orig_handle)?.clone();
+
+        // Warm amber/gold hover tint (preserves original PBR texture/metallic/roughness)
+        let mut hover_mat = orig.clone();
+        hover_mat.base_color = blend_srgb(orig.base_color, Color::srgb(1.0, 0.78, 0.22), 0.24);
+        hover_mat.emissive = LinearRgba::new(
+            orig.emissive.red + 0.85,
+            orig.emissive.green + 0.46,
+            orig.emissive.blue + 0.05,
+            1.0,
+        );
+
+        // Bright cyan selection tint
+        let mut select_mat = orig;
+        select_mat.base_color = blend_srgb(select_mat.base_color, Color::srgb(0.16, 0.90, 1.0), 0.28);
+        select_mat.emissive = LinearRgba::new(
+            select_mat.emissive.red + 0.12,
+            select_mat.emissive.green + 0.95,
+            select_mat.emissive.blue + 1.25,
+            1.0,
+        );
+
+        let pair = (materials.add(hover_mat), materials.add(select_mat));
+        self.variants.insert(id, pair.clone());
+        Some(pair)
+    }
+}
+
+fn blend_srgb(a: Color, b: Color, t: f32) -> Color {
+    let sa = a.to_srgba();
+    let sb = b.to_srgba();
+    Color::srgba(
+        sa.red + (sb.red - sa.red) * t,
+        sa.green + (sb.green - sa.green) * t,
+        sa.blue + (sb.blue - sa.blue) * t,
+        sa.alpha,
+    )
+}
+
+/// Tracks left-button press position to separate intentional 3D clicks (< 5 px) from orbit drags.
+#[derive(Resource, Default)]
+pub struct PickDragTracker {
+    pub left_press_pos: Option<Vec2>,
 }
 
 #[derive(Resource)]
 pub struct SharedMaterials {
     pub follower_pla: Handle<StandardMaterial>,
     pub leader_pla: Handle<StandardMaterial>,
-    pub servo_body: Handle<StandardMaterial>,
     pub servo_warn_red: Handle<StandardMaterial>,
     pub servo_warn_amber: Handle<StandardMaterial>,
-    pub pcb_green: Handle<StandardMaterial>,
-    pub accent_red_12v: Handle<StandardMaterial>,
-    pub accent_blue_5v: Handle<StandardMaterial>,
-    pub metal_steel: Handle<StandardMaterial>,
-    pub yellow_tool: Handle<StandardMaterial>,
-    pub highlight_cyan: Handle<StandardMaterial>,
-    pub muted_kit: Handle<StandardMaterial>,
-    pub dark_cable: Handle<StandardMaterial>,
 }
 
-fn glb_mesh_handle(asset_server: &AssetServer, stem: &str) -> Handle<Mesh> {
+fn printed_glb_mesh_handle(asset_server: &AssetServer, glb_path: &str) -> Handle<Mesh> {
     asset_server.load(
         GltfAssetLabel::Primitive {
             mesh: 0,
             primitive: 0,
         }
-        .from_asset(format!("meshes/{stem}.glb")),
+        .from_asset(glb_path.to_owned()),
     )
 }
 
-/// Sets up studio lights, cameras (3D world + Egui overlay), dual-arm assembly, and 3D BOM kit.
+fn scene_glb_handle(asset_server: &AssetServer, glb_path: &str) -> Handle<WorldAsset> {
+    asset_server.load(GltfAssetLabel::Scene(0).from_asset(glb_path.to_owned()))
+}
+
+/// Sets up studio lights, cameras (3D world + Egui overlay), dual-arm assembly with real
+/// `.glb` electronics, and the complete 55-item 3D BOM workbench.
 pub fn setup_scene(
     mut commands: Commands,
     state: Res<AppState>,
@@ -99,23 +205,23 @@ pub fn setup_scene(
 
     // 1. Studio lighting
     commands.insert_resource(GlobalAmbientLight {
-        color: Color::srgb(0.86, 0.90, 0.98),
-        brightness: 420.0,
+        color: Color::srgb(0.88, 0.91, 0.98),
+        brightness: 480.0,
         affects_lightmapped_meshes: true,
     });
 
     let tight_cascades = CascadeShadowConfigBuilder {
         num_cascades: 1,
         minimum_distance: 0.05,
-        first_cascade_far_bound: 1.8,
-        maximum_distance: 1.8,
+        first_cascade_far_bound: 2.2,
+        maximum_distance: 2.2,
         overlap_proportion: 0.2,
     }
     .build();
 
     commands.spawn((
         DirectionalLight {
-            illuminance: 14_000.0,
+            illuminance: 14_500.0,
             color: Color::srgb(1.0, 0.98, 0.94),
             shadow_maps_enabled: true,
             shadow_depth_bias: 0.004,
@@ -123,17 +229,17 @@ pub fn setup_scene(
             ..default()
         },
         tight_cascades,
-        Transform::from_xyz(1.4, 2.2, 1.6).looking_at(Vec3::new(0.0, 0.12, 0.0), Vec3::Y),
+        Transform::from_xyz(1.4, 2.3, 1.6).looking_at(Vec3::new(0.0, 0.10, 0.0), Vec3::Y),
     ));
 
     commands.spawn((
         DirectionalLight {
-            illuminance: 5_500.0,
-            color: Color::srgb(0.75, 0.86, 1.0),
+            illuminance: 6_000.0,
+            color: Color::srgb(0.76, 0.87, 1.0),
             shadow_maps_enabled: false,
             ..default()
         },
-        Transform::from_xyz(-1.6, 1.2, -1.2).looking_at(Vec3::new(0.0, 0.12, 0.0), Vec3::Y),
+        Transform::from_xyz(-1.6, 1.3, -1.2).looking_at(Vec3::new(0.0, 0.10, 0.0), Vec3::Y),
     ));
 
     // 2. Primary 3D World Camera (order 0) + Dedicated Egui Overlay Camera (order 1)
@@ -168,7 +274,7 @@ pub fn setup_scene(
         },
     ));
 
-    // 3. Shared PBR materials
+    // 3. Shared PBR materials (printed PLA+ colors & active electrical fault overrides)
     let mats = SharedMaterials {
         follower_pla: materials.add(StandardMaterial {
             base_color: Color::srgb(0.93, 0.94, 0.96),
@@ -180,12 +286,6 @@ pub fn setup_scene(
             base_color: Color::srgb(0.20, 0.22, 0.26),
             perceptual_roughness: 0.50,
             metallic: 0.08,
-            ..default()
-        }),
-        servo_body: materials.add(StandardMaterial {
-            base_color: Color::srgb(0.10, 0.11, 0.13),
-            perceptual_roughness: 0.35,
-            metallic: 0.25,
             ..default()
         }),
         servo_warn_red: materials.add(StandardMaterial {
@@ -200,56 +300,9 @@ pub fn setup_scene(
             perceptual_roughness: 0.30,
             ..default()
         }),
-        pcb_green: materials.add(StandardMaterial {
-            base_color: Color::srgb(0.08, 0.44, 0.22),
-            perceptual_roughness: 0.35,
-            metallic: 0.15,
-            ..default()
-        }),
-        accent_red_12v: materials.add(StandardMaterial {
-            base_color: Color::srgb(0.88, 0.16, 0.16),
-            emissive: LinearRgba::new(0.45, 0.04, 0.04, 1.0),
-            perceptual_roughness: 0.4,
-            ..default()
-        }),
-        accent_blue_5v: materials.add(StandardMaterial {
-            base_color: Color::srgb(0.14, 0.48, 0.92),
-            emissive: LinearRgba::new(0.04, 0.16, 0.42, 1.0),
-            perceptual_roughness: 0.4,
-            ..default()
-        }),
-        metal_steel: materials.add(StandardMaterial {
-            base_color: Color::srgb(0.74, 0.77, 0.82),
-            perceptual_roughness: 0.28,
-            metallic: 0.82,
-            ..default()
-        }),
-        yellow_tool: materials.add(StandardMaterial {
-            base_color: Color::srgb(0.94, 0.74, 0.12),
-            perceptual_roughness: 0.42,
-            metallic: 0.05,
-            ..default()
-        }),
-        highlight_cyan: materials.add(StandardMaterial {
-            base_color: Color::srgb(0.18, 0.88, 0.96),
-            emissive: LinearRgba::new(0.20, 1.35, 1.65, 1.0),
-            perceptual_roughness: 0.25,
-            metallic: 0.10,
-            ..default()
-        }),
-        muted_kit: materials.add(StandardMaterial {
-            base_color: Color::srgb(0.32, 0.35, 0.40),
-            perceptual_roughness: 0.75,
-            ..default()
-        }),
-        dark_cable: materials.add(StandardMaterial {
-            base_color: Color::srgb(0.13, 0.14, 0.16),
-            perceptual_roughness: 0.65,
-            ..default()
-        }),
     };
 
-    // 4. Studio Workbench Slab (always visible)
+    // 4. Studio Workbench Slab (sized generously for the full 55-item true-scale kit)
     let bench_mat = materials.add(StandardMaterial {
         base_color: Color::srgb(0.14, 0.165, 0.20),
         perceptual_roughness: 0.82,
@@ -257,53 +310,18 @@ pub fn setup_scene(
         ..default()
     });
     commands.spawn((
-        Mesh3d(meshes.add(Cuboid::new(0.92, 0.014, 0.60))),
+        Mesh3d(meshes.add(Cuboid::new(1.48, 0.016, 0.94))),
         MeshMaterial3d(bench_mat),
-        Transform::from_xyz(0.0, -0.007, 0.02),
+        Transform::from_xyz(0.0, -0.008, 0.0),
         NotShadowCaster,
     ));
 
-    // Preload all 17 converted GLB mesh handles
-    let mesh_stems = [
-        "Base_SO101",
-        "Base_motor_holder_SO101",
-        "Motor_holder_SO101_Base",
-        "Motor_holder_SO101_Wrist",
-        "Rotation_Pitch_SO101",
-        "Upper_arm_SO101",
-        "Under_arm_SO101",
-        "Wrist_Roll_Pitch_SO101",
-        "Seeedstudio_Mounting_Plate_SO101",
-        "Wrist_Roll_Follower_SO101",
-        "Moving_Jaw_SO101",
-        "Wrist_Roll_SO101",
-        "Handle_SO101",
-        "Trigger_SO101",
-        "mount_helper_v2",
-        "SO-ARM101_camera_wrist_mount",
-        "Gauge_0",
-    ];
-    let mut glb_handles: HashMap<&'static str, Handle<Mesh>> = HashMap::new();
-    for stem in mesh_stems {
-        glb_handles.insert(stem, glb_mesh_handle(&asset_server, stem));
-    }
-
-    // Reusable procedural meshes
-    let servo_box_mesh = meshes.add(Cuboid::new(
-        STS3215_SIZE_M[0] * 0.94,
-        STS3215_SIZE_M[1] * 0.94,
-        STS3215_SIZE_M[2] * 0.94,
-    ));
-    let pcb_mesh = meshes.add(Cuboid::new(0.044, 0.003, 0.036));
-    let psu_mesh = meshes.add(Cuboid::new(0.072, 0.032, 0.044));
-    let badge_mesh = meshes.add(Cuboid::new(0.072, 0.004, 0.010));
-    let spool_mesh = meshes.add(Cylinder::new(0.048, 0.028));
-    let clamp_mesh = meshes.add(Cuboid::new(0.048, 0.016, 0.022));
-    let tool_rod_mesh = meshes.add(Cylinder::new(0.005, 0.095));
-    let meter_mesh = meshes.add(Cuboid::new(0.052, 0.020, 0.088));
-    let bin_mesh = meshes.add(Cuboid::new(0.042, 0.014, 0.032));
-    let tape_mesh = meshes.add(Torus::new(0.011, 0.019));
-    let strip_mesh = meshes.add(Cuboid::new(0.115, 0.018, 0.038));
+    // Preload real `.glb` scenes for Assembly/Safety non-printed electronics
+    let servo_12v_scene = scene_glb_handle(&asset_server, "meshes/bom/sts3215_servo_12v.glb");
+    let servo_7v4_scene = scene_glb_handle(&asset_server, "meshes/bom/sts3215_servo_7v4.glb");
+    let seeed_board_scene = scene_glb_handle(&asset_server, "meshes/bom/seeed_driver_board.glb");
+    let psu_12v_scene = scene_glb_handle(&asset_server, "meshes/bom/psu_12v_brick.glb");
+    let psu_5v_scene = scene_glb_handle(&asset_server, "meshes/bom/psu_5v_brick.glb");
 
     // =========================================================================
     // 5. DUAL-ARM ASSEMBLY SCENE ROOT (Leader left + Follower right)
@@ -324,13 +342,18 @@ pub fn setup_scene(
                     ArmRole::Leader => mats.leader_pla.clone(),
                     ArmRole::Follower => mats.follower_pla.clone(),
                 };
+                let servo_scene = match role {
+                    ArmRole::Leader => servo_7v4_scene.clone(),
+                    ArmRole::Follower => servo_12v_scene.clone(),
+                };
 
                 // Printed `.glb` meshes along the 7-link URDF chain
                 for att in printed_attachments(role) {
-                    let mesh_handle = glb_handles[att.mesh_stem].clone();
+                    let path = format!("meshes/{}.glb", att.mesh_stem);
+                    let mesh_handle = printed_glb_mesh_handle(&asset_server, &path);
                     let local_urdf =
                         RigidTransform::from_urdf_xyz_rpy(att.origin_xyz, att.origin_rpy);
-                    root.spawn((
+                    let mut ent = root.spawn((
                         Mesh3d(mesh_handle),
                         MeshMaterial3d(pla_mat.clone()),
                         Transform::from_xyz(arm_x, 0.0, 0.0),
@@ -340,302 +363,146 @@ pub fn setup_scene(
                             local_urdf,
                         },
                     ));
+                    if att.mesh_stem == "Base_SO101" {
+                        ent.insert(AssemblyPickable {
+                            kind: AssemblyPickKind::ArmBase(role),
+                            local_min: Vec3::new(-0.056, -0.016, -0.072),
+                            local_max: Vec3::new(0.056, 0.071, 0.0),
+                        });
+                    }
                 }
 
-                // 6 STS3215 servo housings positioned accurately from URDF
+                // 6 real multi-material `.glb` STS3215 servos positioned accurately from URDF
                 for srv in SERVO_ATTACHMENTS {
                     let base_local =
                         RigidTransform::from_urdf_xyz_rpy(srv.origin_xyz, srv.origin_rpy);
+                    // Shift Z by -STS3215_HALF_HEIGHT_M so the grounded `.glb` (Y=0..0.0396)
+                    // centers identically on STS3215_CENTER_OFFSET_M and aligns the brass spline with the joint axis.
                     let offset_local = RigidTransform {
                         rotation: Quat::IDENTITY,
-                        translation: Vec3::from_array(STS3215_CENTER_OFFSET_M),
+                        translation: Vec3::new(
+                            STS3215_CENTER_OFFSET_M[0],
+                            STS3215_CENTER_OFFSET_M[1],
+                            STS3215_CENTER_OFFSET_M[2] - STS3215_HALF_HEIGHT_M,
+                        ),
                     };
                     root.spawn((
-                        Mesh3d(servo_box_mesh.clone()),
-                        MeshMaterial3d(mats.servo_body.clone()),
+                        WorldAssetRoot(servo_scene.clone()),
                         Transform::from_xyz(arm_x, 0.0, 0.0),
+                        Visibility::Inherited,
                         ArmServoPart {
                             role,
                             servo_index: srv.servo_index,
                             link: srv.link,
                             local_urdf: base_local.mul(offset_local),
                         },
+                        AssemblyPickable {
+                            kind: AssemblyPickKind::Servo {
+                                role,
+                                servo_index: srv.servo_index,
+                            },
+                            local_min: Vec3::new(-0.0227, 0.0, -0.01245),
+                            local_max: Vec3::new(0.0227, 0.0396, 0.01245),
+                        },
                     ));
                 }
 
-                // Seeed Bus Servo Driver Board perched behind the base mounting plate
-                let board_pos = Vec3::new(arm_x - 0.044, 0.056, 0.0);
+                // Real multi-material `.glb` Seeed Bus Servo Driver Board behind the base mounting plate
+                let board_pos = Vec3::new(arm_x - 0.043, 0.056, 0.0);
                 root.spawn((
-                    Mesh3d(pcb_mesh.clone()),
-                    MeshMaterial3d(mats.pcb_green.clone()),
+                    WorldAssetRoot(seeed_board_scene.clone()),
                     Transform::from_translation(board_pos)
                         .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)),
+                    Visibility::Inherited,
                     ArmBoardPart { role },
+                    AssemblyPickable {
+                        kind: AssemblyPickKind::DriverBoard(role),
+                        local_min: Vec3::new(-0.022, 0.0, -0.01825),
+                        local_max: Vec3::new(0.022, 0.0126, 0.01825),
+                    },
                 ));
 
-                // Color-coded PSU Brick on workbench beside each arm
-                let (psu_pos, accent_mat) = match role {
+                // Real multi-material `.glb` 5V / 12V PSU Brick grounded flush beside each arm
+                let (psu_pos, psu_rot, psu_scene) = match role {
                     ArmRole::Leader => (
-                        Vec3::new(LEADER_BASE_X - 0.16, 0.016, 0.08),
-                        mats.accent_blue_5v.clone(),
+                        Vec3::new(LEADER_BASE_X - 0.16, 0.0, 0.08),
+                        Quat::IDENTITY,
+                        psu_5v_scene.clone(),
                     ),
                     ArmRole::Follower => (
-                        Vec3::new(FOLLOWER_BASE_X + 0.16, 0.016, 0.08),
-                        mats.accent_red_12v.clone(),
+                        Vec3::new(FOLLOWER_BASE_X + 0.16, 0.0, 0.08),
+                        Quat::from_rotation_y(std::f32::consts::PI),
+                        psu_12v_scene.clone(),
                     ),
                 };
                 root.spawn((
-                    Mesh3d(psu_mesh.clone()),
-                    MeshMaterial3d(mats.servo_body.clone()),
-                    Transform::from_translation(psu_pos),
-                ));
-                root.spawn((
-                    Mesh3d(badge_mesh.clone()),
-                    MeshMaterial3d(accent_mat),
-                    Transform::from_translation(psu_pos + Vec3::new(0.0, 0.018, 0.0)),
+                    WorldAssetRoot(psu_scene),
+                    Transform::from_translation(psu_pos).with_rotation(psu_rot),
+                    Visibility::Inherited,
+                    AssemblyPickable {
+                        kind: AssemblyPickKind::Psu(role),
+                        local_min: Vec3::new(-0.0507, 0.0, -0.0223),
+                        local_max: Vec3::new(0.0507, 0.0304, 0.0223),
+                    },
                 ));
             }
         });
 
     // =========================================================================
-    // 6. 3D WORKBENCH KIT SCENE ROOT (BOM & Kit tab)
+    // 6. 3D WORKBENCH KIT SCENE ROOT (Tab 2: ALL 55 BOM items with real `.glb`s!)
     // =========================================================================
     commands
         .spawn((KitSceneRoot, Transform::default(), Visibility::Hidden))
         .with_children(|kit| {
-            // Zone A (Back & Left): All 17 Converted `.glb` Printed Parts neatly arrayed!
-            let printed_layout: &[(&'static str, &'static str, Vec3, bool)] = &[
-                ("print_base", "Base_SO101", Vec3::new(-0.30, 0.016, -0.17), true),
-                ("print_upper_arm", "Upper_arm_SO101", Vec3::new(-0.14, 0.036, -0.17), true),
-                ("print_under_arm", "Under_arm_SO101", Vec3::new(0.03, 0.034, -0.17), true),
-                ("print_rotation_pitch", "Rotation_Pitch_SO101", Vec3::new(0.18, 0.024, -0.17), true),
-                ("print_seeed_plate", "Seeedstudio_Mounting_Plate_SO101", Vec3::new(0.30, 0.002, -0.17), true),
-                ("print_base_motor_holder", "Base_motor_holder_SO101", Vec3::new(-0.30, 0.022, -0.05), true),
-                ("print_motor_holder_base", "Motor_holder_SO101_Base", Vec3::new(-0.21, 0.029, -0.05), true),
-                ("print_motor_holder_wrist", "Motor_holder_SO101_Wrist", Vec3::new(-0.12, 0.030, -0.05), true),
-                ("print_wrist_roll_pitch", "Wrist_Roll_Pitch_SO101", Vec3::new(-0.02, 0.038, -0.05), true),
-                ("print_wrist_roll_follower", "Wrist_Roll_Follower_SO101", Vec3::new(0.09, 0.002, -0.05), true),
-                ("print_moving_jaw", "Moving_Jaw_SO101", Vec3::new(0.19, 0.024, -0.05), true),
-                ("printed_wrist_cam_mount", "SO-ARM101_camera_wrist_mount", Vec3::new(0.30, 0.002, -0.05), true),
-                ("print_wrist_roll_leader", "Wrist_Roll_SO101", Vec3::new(-0.28, 0.002, 0.07), false),
-                ("print_handle_leader", "Handle_SO101", Vec3::new(-0.17, 0.002, 0.07), false),
-                ("print_trigger_leader", "Trigger_SO101", Vec3::new(-0.08, 0.026, 0.07), false),
-                ("print_mount_helper", "mount_helper_v2", Vec3::new(0.02, 0.002, 0.07), false),
-                ("print_tolerance_gauges", "Gauge_0", Vec3::new(0.12, 0.002, 0.07), true),
-            ];
+            for placement in BOM_WORKBENCH_PLACEMENTS {
+                let grounded = placement.grounded_world_translation();
+                let rot = Quat::from_rotation_y(placement.rot_y_deg.to_radians());
+                let tf = Transform::from_translation(Vec3::from_array(grounded))
+                    .with_rotation(rot)
+                    .with_scale(Vec3::splat(placement.scale));
 
-            for &(bom_id, stem, pos, is_white) in printed_layout {
-                let mat = if is_white {
-                    mats.follower_pla.clone()
-                } else {
-                    mats.leader_pla.clone()
+                let local_min = Vec3::from_array(placement.local_min);
+                let local_max = Vec3::from_array(placement.local_max);
+                let focus_point = Vec3::new(
+                    placement.bench_xz[0],
+                    0.5 * (placement.local_max[1] - placement.local_min[1]) * placement.scale,
+                    placement.bench_xz[1],
+                );
+                let pickable = BomPickable {
+                    item_id: placement.bom_id,
+                    local_min,
+                    local_max,
+                    focus_point,
                 };
-                kit.spawn((
-                    Mesh3d(glb_handles[stem].clone()),
-                    MeshMaterial3d(mat.clone()),
-                    Transform::from_translation(pos),
-                    KitBomItemVisual {
-                        bom_id,
-                        base_material: mat,
-                        focus_point: pos + Vec3::new(0.0, 0.02, 0.0),
-                    },
-                ));
+
+                if placement.is_printed_pla {
+                    let pla_mat = if placement.printed_is_white {
+                        mats.follower_pla.clone()
+                    } else {
+                        mats.leader_pla.clone()
+                    };
+                    kit.spawn((
+                        Mesh3d(printed_glb_mesh_handle(&asset_server, placement.glb_path)),
+                        MeshMaterial3d(pla_mat.clone()),
+                        OriginalMaterial(pla_mat),
+                        MaterialsIndexed,
+                        tf,
+                        pickable,
+                    ));
+                } else {
+                    kit.spawn((
+                        WorldAssetRoot(scene_glb_handle(&asset_server, placement.glb_path)),
+                        tf,
+                        Visibility::Inherited,
+                        pickable,
+                    ));
+                }
             }
-
-            // Zone B (Front Left): Owned Motor Kit Pro — Servos, Driver Boards, PSUs, Cables
-            // 6x Follower 12V Servos
-            for i in 0..6 {
-                let pos = Vec3::new(-0.34 + (i as f32) * 0.036, 0.020, 0.18);
-                kit.spawn((
-                    Mesh3d(servo_box_mesh.clone()),
-                    MeshMaterial3d(mats.servo_body.clone()),
-                    Transform::from_translation(pos).with_scale(Vec3::splat(0.72)),
-                    KitBomItemVisual {
-                        bom_id: "servo_f1_f6",
-                        base_material: mats.servo_body.clone(),
-                        focus_point: Vec3::new(-0.25, 0.02, 0.18),
-                    },
-                ));
-            }
-            // Leader Servos (L2, L1/L3, L4-L6)
-            let leader_servos: &[(&'static str, Vec3)] = &[
-                ("servo_l2", Vec3::new(-0.10, 0.020, 0.18)),
-                ("servo_l1_l3", Vec3::new(-0.06, 0.020, 0.18)),
-                ("servo_l1_l3", Vec3::new(-0.02, 0.020, 0.18)),
-                ("servo_l4_l6", Vec3::new(0.02, 0.020, 0.18)),
-                ("servo_l4_l6", Vec3::new(0.06, 0.020, 0.18)),
-                ("servo_l4_l6", Vec3::new(0.10, 0.020, 0.18)),
-            ];
-            for &(bom_id, pos) in leader_servos {
-                kit.spawn((
-                    Mesh3d(servo_box_mesh.clone()),
-                    MeshMaterial3d(mats.accent_blue_5v.clone()),
-                    Transform::from_translation(pos).with_scale(Vec3::splat(0.70)),
-                    KitBomItemVisual {
-                        bom_id,
-                        base_material: mats.accent_blue_5v.clone(),
-                        focus_point: pos,
-                    },
-                ));
-            }
-
-            // 2x Seeed Driver Boards
-            for dx in [0.18_f32, 0.24_f32] {
-                let pos = Vec3::new(dx, 0.006, 0.07);
-                kit.spawn((
-                    Mesh3d(pcb_mesh.clone()),
-                    MeshMaterial3d(mats.pcb_green.clone()),
-                    Transform::from_translation(pos),
-                    KitBomItemVisual {
-                        bom_id: "ctrl_board_seeed",
-                        base_material: mats.pcb_green.clone(),
-                        focus_point: Vec3::new(0.21, 0.01, 0.07),
-                    },
-                ));
-            }
-
-            // 12V & 5V PSUs
-            kit.spawn((
-                Mesh3d(psu_mesh.clone()),
-                MeshMaterial3d(mats.accent_red_12v.clone()),
-                Transform::from_xyz(0.21, 0.016, 0.16),
-                KitBomItemVisual {
-                    bom_id: "psu_12v_follower",
-                    base_material: mats.accent_red_12v.clone(),
-                    focus_point: Vec3::new(0.21, 0.02, 0.16),
-                },
-            ));
-            kit.spawn((
-                Mesh3d(psu_mesh.clone()),
-                MeshMaterial3d(mats.accent_blue_5v.clone()),
-                Transform::from_xyz(0.30, 0.016, 0.16),
-                KitBomItemVisual {
-                    bom_id: "psu_5v_leader",
-                    base_material: mats.accent_blue_5v.clone(),
-                    focus_point: Vec3::new(0.30, 0.02, 0.16),
-                },
-            ));
-
-            // Zone C (Front Row): Zero-Base Must-Buy Tools, Fasteners & Consumables
-            // 2x PLA+ Filament Spools (White + Black)
-            kit.spawn((
-                Mesh3d(spool_mesh.clone()),
-                MeshMaterial3d(mats.follower_pla.clone()),
-                Transform::from_xyz(-0.34, 0.014, 0.26),
-                KitBomItemVisual {
-                    bom_id: "filament_pla_plus",
-                    base_material: mats.follower_pla.clone(),
-                    focus_point: Vec3::new(-0.28, 0.02, 0.26),
-                },
-            ));
-            kit.spawn((
-                Mesh3d(spool_mesh.clone()),
-                MeshMaterial3d(mats.leader_pla.clone()),
-                Transform::from_xyz(-0.23, 0.014, 0.26),
-                KitBomItemVisual {
-                    bom_id: "filament_pla_plus",
-                    base_material: mats.leader_pla.clone(),
-                    focus_point: Vec3::new(-0.28, 0.02, 0.26),
-                },
-            ));
-
-            // 4x Table Clamps
-            for i in 0..4 {
-                let pos = Vec3::new(-0.13 + (i as f32) * 0.032, 0.010, 0.26);
-                kit.spawn((
-                    Mesh3d(clamp_mesh.clone()),
-                    MeshMaterial3d(mats.metal_steel.clone()),
-                    Transform::from_translation(pos).with_scale(Vec3::splat(0.58)),
-                    KitBomItemVisual {
-                        bom_id: "table_clamp",
-                        base_material: mats.metal_steel.clone(),
-                        focus_point: Vec3::new(-0.08, 0.015, 0.26),
-                    },
-                ));
-            }
-
-            // PH #0 / PH #1 Screwdrivers
-            kit.spawn((
-                Mesh3d(tool_rod_mesh.clone()),
-                MeshMaterial3d(mats.accent_blue_5v.clone()),
-                Transform::from_xyz(0.02, 0.008, 0.26)
-                    .with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
-                KitBomItemVisual {
-                    bom_id: "driver_ph0_ph1",
-                    base_material: mats.accent_blue_5v.clone(),
-                    focus_point: Vec3::new(0.02, 0.01, 0.26),
-                },
-            ));
-
-            // Digital Multimeter
-            kit.spawn((
-                Mesh3d(meter_mesh.clone()),
-                MeshMaterial3d(mats.yellow_tool.clone()),
-                Transform::from_xyz(0.10, 0.010, 0.25),
-                KitBomItemVisual {
-                    bom_id: "multimeter",
-                    base_material: mats.yellow_tool.clone(),
-                    focus_point: Vec3::new(0.10, 0.015, 0.25),
-                },
-            ));
-
-            // Fastener Bins: Spare M3x6, Spare M2, Wrist Cam M3x8 & M3 Hex Nuts
-            for &(bom_id, pos) in &[
-                ("spare_m3x6", Vec3::new(0.18, 0.008, 0.24)),
-                ("spare_m2_assortment", Vec3::new(0.23, 0.008, 0.24)),
-                ("wrist_cam_m3x8_screw", Vec3::new(0.28, 0.008, 0.24)),
-                ("wrist_cam_m3_hex_nut", Vec3::new(0.33, 0.008, 0.24)),
-            ] {
-                kit.spawn((
-                    Mesh3d(bin_mesh.clone()),
-                    MeshMaterial3d(mats.metal_steel.clone()),
-                    Transform::from_translation(pos),
-                    KitBomItemVisual {
-                        bom_id,
-                        base_material: mats.metal_steel.clone(),
-                        focus_point: pos + Vec3::new(0.0, 0.01, 0.0),
-                    },
-                ));
-            }
-
-            // Red & Blue Safety Labeling Tape Rolls
-            kit.spawn((
-                Mesh3d(tape_mesh.clone()),
-                MeshMaterial3d(mats.accent_red_12v.clone()),
-                Transform::from_xyz(0.34, 0.012, 0.07),
-                KitBomItemVisual {
-                    bom_id: "safety_labeling_kit",
-                    base_material: mats.accent_red_12v.clone(),
-                    focus_point: Vec3::new(0.34, 0.015, 0.07),
-                },
-            ));
-
-            // Switched Power Strip
-            kit.spawn((
-                Mesh3d(strip_mesh.clone()),
-                MeshMaterial3d(mats.follower_pla.clone()),
-                Transform::from_xyz(0.28, 0.010, 0.29),
-                KitBomItemVisual {
-                    bom_id: "power_strip",
-                    base_material: mats.follower_pla.clone(),
-                    focus_point: Vec3::new(0.28, 0.015, 0.29),
-                },
-            ));
-
-            // Optional 32x32 UVC Camera Module Placeholder (front-right corner)
-            kit.spawn((
-                Mesh3d(bin_mesh.clone()),
-                MeshMaterial3d(mats.dark_cable.clone()),
-                Transform::from_xyz(0.36, 0.008, -0.05).with_scale(Vec3::new(0.75, 0.8, 0.95)),
-                KitBomItemVisual {
-                    bom_id: "wrist_cam_uvc_32x32",
-                    base_material: mats.dark_cable.clone(),
-                    focus_point: Vec3::new(0.36, 0.015, -0.05),
-                },
-            ));
         });
 
     commands.insert_resource(mats);
+    commands.insert_resource(MaterialHighlightCache::default());
+    commands.insert_resource(PickDragTracker::default());
 }
 
 /// Captures the live active wgpu backend (`WebGPU` vs `WebGL2` / native) into `AppState`.
@@ -657,25 +524,327 @@ pub fn detect_graphics_backend(
     }
 }
 
+/// Collects all descendant entities of `root` (including `root` itself) iteratively.
+fn collect_subtree(root: Entity, children_q: &Query<&Children>, out: &mut Vec<Entity>) {
+    out.clear();
+    out.push(root);
+    let mut cursor = 0;
+    while cursor < out.len() {
+        let cur = out[cursor];
+        cursor += 1;
+        if let Ok(children) = children_q.get(cur) {
+            for child in children.iter() {
+                out.push(child);
+            }
+        }
+    }
+}
+
+/// Lazily caches `OriginalMaterial` on descendant meshes of newly loaded glTF `SceneRoot`s
+/// so hover/click highlights and electrical fault warnings always restore cleanly.
+#[allow(clippy::type_complexity)]
+pub fn attach_original_materials(
+    mut commands: Commands,
+    unindexed_roots: Query<
+        Entity,
+        (
+            Or<(With<BomPickable>, With<ArmServoPart>)>,
+            Without<MaterialsIndexed>,
+        ),
+    >,
+    children_q: Query<&Children>,
+    mat_q: Query<&MeshMaterial3d<StandardMaterial>, Without<OriginalMaterial>>,
+) {
+    let mut stack = Vec::new();
+    for root in &unindexed_roots {
+        collect_subtree(root, &children_q, &mut stack);
+        let mut tagged_any = false;
+        for &ent in &stack {
+            if let Ok(mat_comp) = mat_q.get(ent) {
+                commands.entity(ent).insert(OriginalMaterial(mat_comp.0.clone()));
+                tagged_any = true;
+            }
+        }
+        if tagged_any {
+            commands.entity(root).insert(MaterialsIndexed);
+        }
+    }
+}
+
+/// Performs exact ray-OBB 3D mouse hover and left-click picking against visible `BomPickable`
+/// items (Tab 2) and `AssemblyPickable` hardware (Tabs 1 & 3), strictly ignoring pointer events
+/// owned by Egui panels.
+#[allow(clippy::too_many_arguments)]
+pub fn pick_3d_scene_system(
+    mut state: ResMut<AppState>,
+    mut tracker: ResMut<PickDragTracker>,
+    mouse_buttons: Res<ButtonInput<MouseButton>>,
+    window_q: Query<&Window, With<PrimaryWindow>>,
+    cam_q: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
+    bom_pick_q: Query<(&BomPickable, &GlobalTransform, &InheritedVisibility)>,
+    asm_pick_q: Query<(&AssemblyPickable, &GlobalTransform, &InheritedVisibility)>,
+) {
+    let Ok(window) = window_q.single() else {
+        return;
+    };
+    let cursor_pos = window.cursor_position();
+    state.cursor_logical_pos = cursor_pos;
+
+    let Some(cursor_pos) = cursor_pos else {
+        state.hovered_3d_bom_id = None;
+        state.hovered_assembly = None;
+        return;
+    };
+
+    if state.egui_pointer_blocked {
+        state.hovered_3d_bom_id = None;
+        state.hovered_assembly = None;
+        if mouse_buttons.just_released(MouseButton::Left) {
+            tracker.left_press_pos = None;
+        }
+        return;
+    }
+
+    let Ok((camera, cam_gtf)) = cam_q.single() else {
+        return;
+    };
+
+    // Ensure pointer lies strictly inside the 3D camera viewport rectangle (not sidebar/bars)
+    let Some(vp_rect) = camera.logical_viewport_rect() else {
+        return;
+    };
+    if !vp_rect.contains(cursor_pos) {
+        state.hovered_3d_bom_id = None;
+        state.hovered_assembly = None;
+        if mouse_buttons.just_released(MouseButton::Left) {
+            tracker.left_press_pos = None;
+        }
+        return;
+    }
+
+    if mouse_buttons.just_pressed(MouseButton::Left) {
+        tracker.left_press_pos = Some(cursor_pos);
+    }
+
+    let Ok(bevy_ray) = camera.viewport_to_world(cam_gtf, cursor_pos) else {
+        return;
+    };
+    let Some(ray) = Ray3::new(bevy_ray.origin, bevy_ray.direction.as_vec3()) else {
+        return;
+    };
+
+    if state.active_tab == AppTab::BomKit {
+        state.hovered_assembly = None;
+
+        let candidates = bom_pick_q.iter().filter_map(|(pick, gtf, vis)| {
+            if !vis.get() {
+                return None;
+            }
+            let (scale, rotation, translation) = gtf.to_scale_rotation_translation();
+            let aabb = pick.local_aabb().padded_for_picking(0.004, 0.020);
+            Some((pick.item_id, WorldObb::new(translation, rotation, scale, aabb)))
+        });
+
+        let hit = pick_nearest_obb(ray, candidates);
+        state.hovered_3d_bom_id = hit.as_ref().map(|h| h.id.to_owned());
+
+        if mouse_buttons.just_released(MouseButton::Left) {
+            if let Some(press_pos) = tracker.left_press_pos.take()
+                && is_click_gesture(press_pos, cursor_pos, CLICK_MAX_DRAG_PX)
+            {
+                state.select_bom_from_3d(hit.map(|h| h.id.to_owned()));
+            }
+        }
+    } else {
+        state.hovered_3d_bom_id = None;
+        if mouse_buttons.just_released(MouseButton::Left) {
+            tracker.left_press_pos = None;
+        }
+
+        let candidates = asm_pick_q.iter().filter_map(|(pick, gtf, vis)| {
+            if !vis.get() {
+                return None;
+            }
+            let (scale, rotation, translation) = gtf.to_scale_rotation_translation();
+            let aabb = pick.local_aabb().padded_for_picking(0.005, 0.024);
+            Some((pick.kind, WorldObb::new(translation, rotation, scale, aabb)))
+        });
+
+        state.hovered_assembly = pick_nearest_obb(ray, candidates)
+            .map(|hit| describe_assembly_hover(hit.id, &state));
+    }
+}
+
+fn describe_assembly_hover(kind: AssemblyPickKind, state: &AppState) -> AssemblyHoverInfo {
+    let sim = &state.sim_result;
+    match kind {
+        AssemblyPickKind::Servo { role, servo_index } => {
+            let (arm_name, gear_ratio, rail_v, ok, status_txt) = match role {
+                ArmRole::Leader => {
+                    let ratio = match servo_index {
+                        2 => "1:345 (C001 Shoulder Lift)",
+                        1 | 3 => "1:191 (C044 Pan / Elbow)",
+                        _ => "1:147 (C046 Wrist / Trigger)",
+                    };
+                    let j5_open = sim.j5_bus_fault && servo_index >= 5;
+                    let ok = !sim.leader_overvoltage && !sim.leader_brownout && !j5_open;
+                    let txt = if j5_open {
+                        "FAIL — J5 OPEN BUS (0.00V)".to_owned()
+                    } else if sim.leader_overvoltage {
+                        format!("CRITICAL FAIL — {:.2}V > 8.4V MAX", sim.leader_bus_v)
+                    } else if sim.leader_brownout {
+                        format!("FAIL — BROWNOUT ({:.2}V)", sim.leader_bus_v)
+                    } else {
+                        format!("PASS — {:.2}V (4.8..8.4V)", sim.leader_bus_v)
+                    };
+                    ("Leader 7.4V/5V Servo", ratio, sim.leader_bus_v, ok, txt)
+                }
+                ArmRole::Follower => {
+                    let j5_open = sim.j5_bus_fault && servo_index >= 5;
+                    let ok = !sim.follower_undervoltage && !j5_open;
+                    let txt = if j5_open {
+                        "FAIL — J5 OPEN BUS (0.00V)".to_owned()
+                    } else if sim.follower_undervoltage {
+                        format!("FAIL — UNDERVOLTAGE ({:.2}V < 9.0V)", sim.follower_bus_v)
+                    } else {
+                        format!("PASS — {:.2}V (9.0..12.6V)", sim.follower_bus_v)
+                    };
+                    (
+                        "Follower 12V Pro Servo",
+                        "1:345 Pro (~30 kg*cm)",
+                        sim.follower_bus_v,
+                        ok,
+                        txt,
+                    )
+                }
+            };
+            AssemblyHoverInfo {
+                title: format!("{arm_name} J{servo_index} (STS3215)"),
+                rail_label: format!("Bus Rail: {rail_v:.2} V | Gear: {gear_ratio}"),
+                detail: "JST-5264-3P half-duplex UART daisy-chain bus".to_owned(),
+                status_label: status_txt,
+                status_ok: ok,
+            }
+        }
+        AssemblyPickKind::DriverBoard(role) => match role {
+            ArmRole::Leader => {
+                let ok = !sim.leader_overvoltage && !sim.leader_brownout;
+                AssemblyHoverInfo {
+                    title: "Seeed Bus Servo Driver Board (Leader)".to_owned(),
+                    rail_label: format!("Direct DC Passthrough: {:.2} V", sim.leader_bus_v),
+                    detail: "WARNING: Zero buck regulation — DC_IN goes straight to 7.4V servo VDD"
+                        .to_owned(),
+                    status_label: if sim.leader_overvoltage {
+                        "CRITICAL FAIL — 12V ON 7.4V LEADER BUS".to_owned()
+                    } else if sim.leader_brownout {
+                        "FAIL — 5V RAIL BROWNOUT".to_owned()
+                    } else {
+                        "PASS — 5V Leader Rail Nominal".to_owned()
+                    },
+                    status_ok: ok,
+                }
+            }
+            ArmRole::Follower => {
+                let ok = !sim.follower_undervoltage;
+                AssemblyHoverInfo {
+                    title: "Seeed Bus Servo Driver Board (Follower)".to_owned(),
+                    rail_label: format!("Direct DC Passthrough: {:.2} V", sim.follower_bus_v),
+                    detail: "USB-C UART bridge + 5.5x2.1mm DC barrel passthrough to 12V Pro servos"
+                        .to_owned(),
+                    status_label: if ok {
+                        "PASS — 12V Follower Rail Nominal".to_owned()
+                    } else {
+                        "FAIL — Follower Bus Undervoltage (< 9.0V)".to_owned()
+                    },
+                    status_ok: ok,
+                }
+            }
+        },
+        AssemblyPickKind::Psu(role) => match role {
+            ArmRole::Leader => {
+                let ok = !sim.leader_overvoltage && !sim.leader_brownout;
+                AssemblyHoverInfo {
+                    title: "5V DC Power Supply (Leader Arm Only)".to_owned(),
+                    rail_label: format!(
+                        "Bus: {:.2} V | Load: {:.0} mA",
+                        sim.leader_bus_v, sim.leader_load_ma
+                    ),
+                    detail: "BLUE coded 5V >=4A center-positive barrel supply for 7.4V Leader"
+                        .to_owned(),
+                    status_label: if ok {
+                        "PASS — 5V Supply Healthy".to_owned()
+                    } else {
+                        "FAIL — Leader Power Fault".to_owned()
+                    },
+                    status_ok: ok,
+                }
+            }
+            ArmRole::Follower => {
+                let ok = !sim.follower_undervoltage && !sim.leader_overvoltage;
+                AssemblyHoverInfo {
+                    title: "12V DC Power Supply (Follower Arm Only)".to_owned(),
+                    rail_label: format!(
+                        "Bus: {:.2} V | Load: {:.0} mA",
+                        sim.follower_bus_v, sim.follower_load_ma
+                    ),
+                    detail: "RED coded 12V >=5A supply — NEVER connect to 7.4V Leader board!"
+                        .to_owned(),
+                    status_label: if sim.leader_overvoltage {
+                        "HAZARD — SWAPPED INTO LEADER BOARD!".to_owned()
+                    } else if sim.follower_undervoltage {
+                        "FAIL — Undervoltage".to_owned()
+                    } else {
+                        "PASS — 12V Supply Healthy".to_owned()
+                    },
+                    status_ok: ok,
+                }
+            }
+        },
+        AssemblyPickKind::ArmBase(role) => match role {
+            ArmRole::Leader => AssemblyHoverInfo {
+                title: "SO-101 Leader Arm (Charcoal PLA+, 5V/7.4V)".to_owned(),
+                rail_label: format!("Rail: {:.2} V | Gears: J2 1:345, J1/3 1:191, J4-6 1:147", sim.leader_bus_v),
+                detail: "Low-backdrive teleoperation leader arm (abs max 8.4V)".to_owned(),
+                status_label: if !sim.leader_overvoltage && !sim.leader_brownout && !sim.j5_bus_fault {
+                    "PASS".to_owned()
+                } else {
+                    "FAULT ACTIVE".to_owned()
+                },
+                status_ok: !sim.leader_overvoltage && !sim.leader_brownout && !sim.j5_bus_fault,
+            },
+            ArmRole::Follower => AssemblyHoverInfo {
+                title: "SO-101 Follower Arm (White PLA+, 12V Pro)".to_owned(),
+                rail_label: format!("Rail: {:.2} V | All 6 Servos: 1:345 Pro (30 kg*cm)", sim.follower_bus_v),
+                detail: "High-torque 12V Pro follower manipulator arm (9.0..12.6V)".to_owned(),
+                status_label: if !sim.follower_undervoltage && !sim.j5_bus_fault {
+                    "PASS".to_owned()
+                } else {
+                    "FAULT ACTIVE".to_owned()
+                },
+                status_ok: !sim.follower_undervoltage && !sim.j5_bus_fault,
+            },
+        },
+    }
+}
+
 /// Switches visibility between Dual-Arm Assembly and 3D Workbench Kit scenes,
-/// updates 6-DOF FK link transforms, and renders live 12V/5V power-bus visuals & warnings.
+/// updates 6-DOF FK link transforms, renders live 12V/5V power-bus visuals & warnings,
+/// and applies clean multi-material hover/selection highlights on all 3D BOM items.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_scene_and_gizmos(
     time: Res<Time>,
     state: Res<AppState>,
     mats: Res<SharedMaterials>,
+    mut hl_cache: ResMut<MaterialHighlightCache>,
+    mut std_materials: ResMut<Assets<StandardMaterial>>,
     mut gizmos: Gizmos,
     mut assembly_root: Query<&mut Visibility, (With<AssemblySceneRoot>, Without<KitSceneRoot>)>,
     mut kit_root: Query<&mut Visibility, (With<KitSceneRoot>, Without<AssemblySceneRoot>)>,
     mut printed_q: Query<(&ArmPrintedPart, &mut Transform), Without<ArmServoPart>>,
-    mut servo_q: Query<
-        (&ArmServoPart, &mut Transform, &mut MeshMaterial3d<StandardMaterial>),
-        (Without<ArmPrintedPart>, Without<KitBomItemVisual>),
-    >,
-    mut kit_items_q: Query<
-        (&KitBomItemVisual, &mut MeshMaterial3d<StandardMaterial>),
-        Without<ArmServoPart>,
-    >,
+    mut servo_q: Query<(Entity, &ArmServoPart, &mut Transform), Without<ArmPrintedPart>>,
+    kit_pick_q: Query<(Entity, &BomPickable, &GlobalTransform)>,
+    children_q: Query<&Children>,
+    mut mesh_mat_q: Query<(&OriginalMaterial, &mut MeshMaterial3d<StandardMaterial>)>,
 ) {
     let show_assembly = state.active_tab != AppTab::BomKit;
     if let Ok(mut vis) = assembly_root.single_mut() {
@@ -696,15 +865,16 @@ pub fn update_scene_and_gizmos(
     // Subtle flat horizontal workbench coordinate grid
     gizmos.grid(
         Isometry3d::new(
-            Vec3::new(0.0, 0.0008, 0.02),
+            Vec3::new(0.0, 0.0008, 0.0),
             Quat::from_rotation_x(std::f32::consts::FRAC_PI_2),
         ),
-        UVec2::new(18, 12),
+        UVec2::new(28, 18),
         Vec2::splat(0.05),
-        Color::srgba(0.36, 0.48, 0.62, 0.30),
+        Color::srgba(0.36, 0.48, 0.62, 0.28),
     );
 
     let pulse = 0.5 + 0.5 * (time.elapsed_secs() * 7.5).sin();
+    let mut subtree = Vec::new();
 
     if show_assembly {
         let leader_fk = forward_kinematics(ArmRole::Leader, state.leader_q);
@@ -722,25 +892,27 @@ pub fn update_scene_and_gizmos(
             tf.rotation = bevy_tf.rotation;
         }
 
-        // Update STS3215 servo transforms + live safety fault coloring
+        // Update real `.glb` STS3215 servo transforms + live safety fault coloring on child meshes
         let mut leader_servo_pos = [Vec3::ZERO; 6];
         let mut follower_servo_pos = [Vec3::ZERO; 6];
 
-        for (srv, mut tf, mut mat_comp) in &mut servo_q {
+        for (ent, srv, mut tf) in &mut servo_q {
             let (fk, base_x) = match srv.role {
                 ArmRole::Leader => (&leader_fk, LEADER_BASE_X),
                 ArmRole::Follower => (&follower_fk, FOLLOWER_BASE_X),
             };
             let world_urdf = fk.links[srv.link as usize].mul(srv.local_urdf);
-            let bevy_tf = world_urdf.to_bevy_for_zup_primitive();
-            let world_pos = bevy_tf.translation + Vec3::new(base_x, 0.0, 0.0);
-            tf.translation = world_pos;
+            let bevy_tf = world_urdf.to_bevy_for_yup_glb();
+            let root_pos = bevy_tf.translation + Vec3::new(base_x, 0.0, 0.0);
+            tf.translation = root_pos;
             tf.rotation = bevy_tf.rotation;
 
+            // Center of servo housing (half-height above grounded bottom) for bus wires & hazard halos
+            let center_world = root_pos + bevy_tf.rotation * Vec3::new(0.0, STS3215_HALF_HEIGHT_M, 0.0);
             let idx0 = (srv.servo_index - 1) as usize;
             match srv.role {
-                ArmRole::Leader => leader_servo_pos[idx0] = world_pos,
-                ArmRole::Follower => follower_servo_pos[idx0] = world_pos,
+                ArmRole::Leader => leader_servo_pos[idx0] = center_world,
+                ArmRole::Follower => follower_servo_pos[idx0] = center_world,
             }
 
             let is_j5_fault = state.sim_result.j5_bus_fault && srv.servo_index >= 5;
@@ -751,41 +923,50 @@ pub fn update_scene_and_gizmos(
             let is_follower_underv =
                 srv.role == ArmRole::Follower && state.sim_result.follower_undervoltage;
 
-            if is_leader_overv || is_j5_fault {
-                mat_comp.0 = if pulse > 0.25 {
-                    mats.servo_warn_red.clone()
-                } else {
-                    mats.servo_warn_amber.clone()
-                };
+            let override_mat: Option<Handle<StandardMaterial>> = if is_leader_overv || is_j5_fault {
                 gizmos.sphere(
-                    Isometry3d::from_translation(world_pos),
+                    Isometry3d::from_translation(center_world),
                     0.026 + 0.005 * pulse,
                     Color::srgba(1.0, 0.14, 0.14, 0.90),
                 );
-            } else if is_leader_brown || is_follower_underv {
-                mat_comp.0 = if pulse > 0.35 {
-                    mats.servo_warn_amber.clone()
+                Some(if pulse > 0.25 {
+                    mats.servo_warn_red.clone()
                 } else {
-                    mats.servo_body.clone()
-                };
+                    mats.servo_warn_amber.clone()
+                })
+            } else if is_leader_brown || is_follower_underv {
+                if pulse > 0.35 {
+                    Some(mats.servo_warn_amber.clone())
+                } else {
+                    None
+                }
             } else {
-                mat_comp.0 = mats.servo_body.clone();
+                None
+            };
+
+            collect_subtree(ent, &children_q, &mut subtree);
+            for &child in &subtree {
+                if let Ok((orig, mut mat_comp)) = mesh_mat_q.get_mut(child) {
+                    mat_comp.0 = match &override_mat {
+                        Some(warn) => warn.clone(),
+                        None => orig.0.clone(),
+                    };
+                }
             }
         }
 
         // Draw live 12V / 5V Power Supply Cables & Serial Daisy-Chain Bus Lines
         if state.show_bus_wires || !state.sim_result.overall_pass {
-            let leader_psu = Vec3::new(LEADER_BASE_X - 0.16, 0.024, 0.08);
-            let follower_psu = Vec3::new(FOLLOWER_BASE_X + 0.16, 0.024, 0.08);
-            let leader_board = Vec3::new(LEADER_BASE_X - 0.044, 0.056, 0.0);
-            let follower_board = Vec3::new(FOLLOWER_BASE_X - 0.044, 0.056, 0.0);
+            let leader_psu = Vec3::new(LEADER_BASE_X - 0.11, 0.015, 0.08);
+            let follower_psu = Vec3::new(FOLLOWER_BASE_X + 0.11, 0.015, 0.08);
+            let leader_board = Vec3::new(LEADER_BASE_X - 0.048, 0.056, 0.0);
+            let follower_board = Vec3::new(FOLLOWER_BASE_X - 0.048, 0.056, 0.0);
 
             let red_12v = Color::srgb(0.98, 0.18, 0.16);
             let blue_5v = Color::srgb(0.20, 0.62, 1.0);
             let amber_warn = Color::srgb(1.0, 0.68, 0.10);
             let crit_flash = Color::srgb(1.0, 0.10 + 0.25 * pulse, 0.10);
 
-            // Power feed cords from PSU bricks to Seeed driver boards
             if state.sim_result.leader_overvoltage {
                 // Visual cross-wire: 12V Follower PSU plugged straight into Leader Seeed board!
                 let mid = Vec3::new(0.0, 0.09 + 0.015 * pulse, 0.13);
@@ -808,14 +989,12 @@ pub fn update_scene_and_gizmos(
             }
 
             if state.sim_result.follower_undervoltage {
-                // Visual cross-wire: 5V Leader PSU plugged into Follower board
                 let mid = Vec3::new(0.0, 0.08, 0.12);
                 gizmos.linestrip([leader_psu, mid, follower_board], amber_warn);
             } else {
                 gizmos.line(follower_psu, follower_board, red_12v);
             }
 
-            // Serial daisy-chain bus lines: Board -> J1 -> J2 -> J3 -> J4 -> J5 -> J6
             let leader_bus_col = if state.sim_result.leader_overvoltage {
                 crit_flash
             } else if state.sim_result.leader_brownout {
@@ -873,28 +1052,75 @@ pub fn update_scene_and_gizmos(
             },
         );
     } else {
-        // 3D Workbench Kit tab: highlight selected BOM item cleanly!
+        // 3D Workbench Kit tab: multi-material amber hover + cyan selection highlighting!
         let selected = state.selected_bom_id.as_deref();
-        let mut highlighted_focus: Option<Vec3> = None;
+        let hovered = state.hovered_bom_id();
 
-        for (item, mut mat_comp) in &mut kit_items_q {
-            if selected == Some(item.bom_id) {
-                mat_comp.0 = mats.highlight_cyan.clone();
-                highlighted_focus = Some(item.focus_point);
-            } else {
-                mat_comp.0 = item.base_material.clone();
+        for (ent, pick, gtf) in &kit_pick_q {
+            let is_selected = selected == Some(pick.item_id);
+            let is_hovered = hovered == Some(pick.item_id);
+
+            collect_subtree(ent, &children_q, &mut subtree);
+            for &child in &subtree {
+                if let Ok((orig, mut mat_comp)) = mesh_mat_q.get_mut(child) {
+                    if is_selected {
+                        if let Some((_, sel_h)) = hl_cache.get_or_create(&orig.0, &mut std_materials) {
+                            mat_comp.0 = sel_h;
+                        }
+                    } else if is_hovered {
+                        if let Some((hov_h, _)) = hl_cache.get_or_create(&orig.0, &mut std_materials) {
+                            mat_comp.0 = hov_h;
+                        }
+                    } else if mat_comp.0 != orig.0 {
+                        mat_comp.0 = orig.0.clone();
+                    }
+                }
             }
-        }
 
-        if let Some(focus) = highlighted_focus {
-            gizmos.circle(
-                Isometry3d::new(
-                    Vec3::new(focus.x, 0.003, focus.z),
-                    Quat::from_rotation_x(std::f32::consts::FRAC_PI_2),
-                ),
-                0.052 + 0.006 * pulse,
-                Color::srgb(0.18, 0.92, 1.0),
-            );
+            if is_selected || is_hovered {
+                let (scale, rotation, translation) = gtf.to_scale_rotation_translation();
+                let obb = WorldObb::new(translation, rotation, scale, pick.local_aabb());
+                let center = obb.world_center();
+                let base_r = (obb.footprint_radius_xz() + 0.012).max(0.032);
+
+                if is_selected {
+                    gizmos.circle(
+                        Isometry3d::new(
+                            Vec3::new(center.x, 0.0032, center.z),
+                            Quat::from_rotation_x(std::f32::consts::FRAC_PI_2),
+                        ),
+                        base_r + 0.005 * pulse,
+                        Color::srgb(0.16, 0.92, 1.0),
+                    );
+                    gizmos.circle(
+                        Isometry3d::new(
+                            Vec3::new(center.x, 0.0036, center.z),
+                            Quat::from_rotation_x(std::f32::consts::FRAC_PI_2),
+                        ),
+                        base_r + 0.010 + 0.005 * pulse,
+                        Color::srgba(0.16, 0.92, 1.0, 0.55),
+                    );
+                }
+                if is_hovered {
+                    let ring_r = if is_selected { base_r + 0.018 } else { base_r + 0.004 * pulse };
+                    gizmos.circle(
+                        Isometry3d::new(
+                            Vec3::new(center.x, 0.0040, center.z),
+                            Quat::from_rotation_x(std::f32::consts::FRAC_PI_2),
+                        ),
+                        ring_r,
+                        Color::srgb(1.0, 0.74, 0.14),
+                    );
+                    gizmos.circle(
+                        Isometry3d::new(
+                            Vec3::new(center.x, 0.0042, center.z),
+                            Quat::from_rotation_x(std::f32::consts::FRAC_PI_2),
+                        ),
+                        ring_r + 0.006,
+                        Color::srgba(1.0, 0.78, 0.22, 0.65),
+                    );
+                }
+            }
         }
     }
 }

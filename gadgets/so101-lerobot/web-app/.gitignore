@@ -1,5 +1,5 @@
 /target/
 /dist/
 /web/pkg/
-/web/assets/meshes/
+/web/assets/meshes/*.glb
 /web/assets/data/

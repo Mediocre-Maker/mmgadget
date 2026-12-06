@@ -1,0 +1,54 @@
+# Seeed Studio Bus Servo Driver Board (44 x 36 mm PCB)
+# Z-up mm, bottom of PCB grounded at z = 0.
+units(mm)
+
+# Main FR-4 PCB with 4 corner M2.5 mounting holes (extrude2d with holes)
+pcb_board = extrude2d(
+  [(-22.0, -16.0), (-20.0, -18.0), (20.0, -18.0), (22.0, -16.0),
+   (22.0, 16.0), (20.0, 18.0), (-20.0, 18.0), (-22.0, 16.0)],
+  0.0, 1.6,
+  holes=[
+    [(-19.5, -15.5), (-17.5, -15.5), (-17.5, -13.5), (-19.5, -13.5)],
+    [(17.5, -15.5), (19.5, -15.5), (19.5, -13.5), (17.5, -13.5)],
+    [(17.5, 13.5), (19.5, 13.5), (19.5, 15.5), (17.5, 15.5)],
+    [(-19.5, 13.5), (-17.5, 13.5), (-17.5, 15.5), (-19.5, 15.5)]
+  ]
+) | mat("Mat_SeeedPCB", color=(0.06, 0.42, 0.20), metallic=0.10, roughness=0.38)
+
+# 5.5 x 2.1 mm DC barrel jack block on -X / -Y corner (direct bus passthrough)
+dc_jack = box(14.2, 9.0, 11.0, z0=1.6, at=(-13.5, -10.5, 7.1))
+  | cut(cyl(3.0, 8.0, segs=16, axis=y, at=(-13.5, -13.2, 7.1)))
+  | mat("Mat_ConnectorBlack", color=(0.10, 0.10, 0.12), metallic=0.05, roughness=0.50)
+
+dc_center_pin = cyl(1.0, 6.5, segs=12, axis=y, at=(-13.5, -12.5, 7.1))
+  | mat("Mat_SteelShaft", color=(0.80, 0.82, 0.85), metallic=0.90, roughness=0.22)
+
+# Metallic USB-C receptacle on +X / -Y edge
+usbc_shell = box(9.2, 7.4, 3.4, z0=1.6, at=(10.5, -14.8, 3.3))
+  | cut(box(7.4, 4.0, 1.8, at=(10.5, -17.2, 3.3)))
+  | mat("Mat_UsbCMetal", color=(0.78, 0.80, 0.84), metallic=0.92, roughness=0.22)
+
+# Twin 3-pin JST-5264-3P servo bus header shrouds along +Y edge
+header_left = box(10.2, 6.2, 8.2, z0=1.6, at=(-7.5, 11.5, 5.7))
+  | cut(box(8.2, 4.2, 6.5, at=(-7.5, 11.5, 7.2)))
+  | mat("Mat_ConnectorWhite", color=(0.92, 0.92, 0.90), metallic=0.0, roughness=0.52)
+
+header_right = box(10.2, 6.2, 8.2, z0=1.6, at=(7.5, 11.5, 5.7))
+  | cut(box(8.2, 4.2, 6.5, at=(7.5, 11.5, 7.2)))
+  | mat("Mat_ConnectorWhite", color=(0.92, 0.92, 0.90), metallic=0.0, roughness=0.52)
+
+# Header pins inside the two 3-pin shrouds
+header_pins = box(0.7, 0.7, 5.2, at=[
+  (-10.0, 11.5, 5.0), (-7.5, 11.5, 5.0), (-5.0, 11.5, 5.0),
+  (5.0, 11.5, 5.0), (7.5, 11.5, 5.0), (10.0, 11.5, 5.0)
+]) | mat("Mat_BrassSpline", color=(0.86, 0.70, 0.26), metallic=0.92, roughness=0.24)
+
+# UART USB-to-Serial controller IC + half-duplex buffer IC + power cap
+ic_chips = box(6.8, 6.8, 1.4, at=(6.5, -2.5, 2.3))
+  | add(box(5.0, 4.0, 1.4, at=(-2.5, 2.0, 2.3)))
+  | add(box(6.0, 4.2, 4.5, at=(-12.5, 2.5, 3.85)))
+  | mat("Mat_IcPackage", color=(0.12, 0.12, 0.14), metallic=0.08, roughness=0.42)
+
+# Electrolytic decoupling capacitor near DC barrel jack
+cap_can = cyl(3.2, 7.5, segs=18, at=(-3.5, -9.5, 5.35))
+  | mat("Mat_SteelShaft", color=(0.80, 0.82, 0.85), metallic=0.90, roughness=0.22)

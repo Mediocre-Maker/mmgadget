@@ -1,0 +1,30 @@
+# Plastic PEI Build-Plate Scraper (106 x 46 x 12.5 mm)
+# Z-up mm, resting flat at z = 0, blade pointing toward +X.
+units(mm)
+
+# Ergonomic flared handle profile extruded with hanging hole + raised thumb rest
+_handle = extrude2d(
+  [(-52.0, -10.0), (-46.0, -14.0), (-8.0, -11.5), (14.0, -22.5), (28.0, -23.0),
+   (28.0, 23.0), (14.0, 22.5), (-8.0, 11.5), (-46.0, 14.0), (-52.0, 10.0)],
+  0.0, 9.5
+) | cut(cyl(4.2, 12.0, segs=18, at=(-42.0, 0.0, 5.0)))
+
+_thumb = box(26.0, 18.0, 3.5, z0=9.0, at=(-12.0, 0.0, 10.75)) | bevel("all", 1.2, segs=1)
+
+scraper_handle = _handle
+  | add(_thumb)
+  | mat("Mat_ScraperHandle", color=(0.16, 0.56, 0.82), metallic=0.02, roughness=0.46)
+
+del("_handle")
+del("_thumb")
+
+# Clamping nose cap holding the replaceable plastic blade
+blade_clamp = box(12.0, 44.0, 4.2, z0=5.5, at=(22.0, 0.0, 7.6))
+  | mat("Mat_RubberDark", color=(0.15, 0.16, 0.18), metallic=0.02, roughness=0.62)
+
+# Tapered replaceable plastic PEI-safe blade protruding from +X nose (lofted wedge)
+blade_wedge = loft([
+  (0.0, [(27.0, -22.0), (54.0, -22.0), (54.0, 22.0), (27.0, 22.0)]),
+  (1.2, [(27.0, -22.0), (52.5, -22.0), (52.5, 22.0), (27.0, 22.0)]),
+  (3.8, [(27.0, -22.0), (36.0, -22.0), (36.0, 22.0), (27.0, 22.0)])
+]) | mat("Mat_ScraperBlade", color=(0.94, 0.52, 0.10), metallic=0.0, roughness=0.40)

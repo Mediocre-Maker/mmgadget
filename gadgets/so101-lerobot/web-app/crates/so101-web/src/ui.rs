@@ -1,9 +1,10 @@
-//! Interactive `bevy_egui` 0.43.1 (`egui 0.36`) UI panels and 3D viewport sizing.
+//! Interactive `bevy_egui` 0.43.1 (`egui 0.36`) UI panels, bidirectional BOM list hover/click
+//! synchronization, floating 3D cursor tooltips, and 3D viewport sizing.
 
 use bevy::{camera::Viewport, prelude::*, window::PrimaryWindow};
 use bevy_egui::{
     EguiContext, EguiContexts,
-    egui::{self, Color32, LayerId, RichText, Ui, UiBuilder},
+    egui::{self, Color32, LayerId, Order, RichText, Stroke, Ui, UiBuilder},
 };
 use so101_core::{
     bom::{Acquisition, Category},
@@ -12,17 +13,18 @@ use so101_core::{
 };
 
 use crate::{
-    scene::KitBomItemVisual,
+    scene::BomPickable,
     state::{AppState, AppTab},
 };
 
-/// Draws the top header bar, left interactive tab panel, and updates the `Camera3d` viewport.
+/// Draws the top header bar, left interactive tab panel, floating 3D cursor tooltips,
+/// and updates the `Camera3d` viewport.
 pub fn render_ui_system(
     mut contexts: EguiContexts,
     mut state: ResMut<AppState>,
     mut cam_q: Query<&mut Camera, Without<EguiContext>>,
     window_q: Query<&Window, With<PrimaryWindow>>,
-    kit_q: Query<&KitBomItemVisual>,
+    pick_q: Query<&BomPickable>,
 ) -> Result {
     let ctx = contexts.ctx_mut()?;
     configure_visuals(ctx);
@@ -72,11 +74,7 @@ pub fn render_ui_system(
 
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.add_space(6.0);
-                    let backend_text = if state.adapter_name.is_empty() {
-                        format!("Backend: {}", state.graphics_backend)
-                    } else {
-                        format!("Backend: {}", state.graphics_backend)
-                    };
+                    let backend_text = format!("Backend: {}", state.graphics_backend);
                     ui.label(
                         RichText::new(backend_text)
                             .size(12.0)
@@ -127,9 +125,15 @@ pub fn render_ui_system(
         .show(&mut viewport_ui, |ui| {
             ui.add_space(4.0);
             match state.active_tab {
-                AppTab::AssemblyFk => draw_assembly_tab(ui, &mut state),
-                AppTab::BomKit => draw_bom_tab(ui, &mut state, &kit_q),
-                AppTab::SafetyScenarios => draw_safety_tab(ui, &mut state),
+                AppTab::AssemblyFk => {
+                    state.hovered_ui_bom_id = None;
+                    draw_assembly_tab(ui, &mut state);
+                }
+                AppTab::BomKit => draw_bom_tab(ui, &mut state, &pick_q),
+                AppTab::SafetyScenarios => {
+                    state.hovered_ui_bom_id = None;
+                    draw_safety_tab(ui, &mut state);
+                }
             }
         })
         .response
@@ -145,14 +149,16 @@ pub fn render_ui_system(
             ui.horizontal_centered(|ui| {
                 ui.add_space(6.0);
                 ui.label(
-                    RichText::new("Camera: Left-drag Orbit | Right-drag / Shift+Drag Pan | Scroll Zoom")
-                        .size(11.5)
-                        .color(Color32::from_rgb(156, 170, 188)),
+                    RichText::new(
+                        "3D: Hover/Click to Inspect | Drag Orbit | Right/Shift-Drag Pan | Scroll Zoom",
+                    )
+                    .size(11.5)
+                    .color(Color32::from_rgb(156, 170, 188)),
                 );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.add_space(6.0);
                     ui.label(
-                        RichText::new("Seeed Arm Motor Kit Pro | Bambu Lab X2D + AMS | Apache-2.0 SO-ARM100 Meshes")
+                        RichText::new("Seeed Kit Pro | Bambu X2D + AMS")
                             .size(11.5)
                             .color(Color32::from_rgb(138, 152, 170)),
                     );
@@ -162,6 +168,19 @@ pub fn render_ui_system(
         .response
         .rect
         .height();
+
+    // Record pointer ownership BEFORE drawing non-interactable floating 3D cursor tooltips
+    // so sidebar/bar interactions never trigger 3D picks underneath and tooltips never self-block.
+    state.egui_pointer_blocked = ctx.egui_wants_pointer_input() || ctx.is_pointer_over_egui();
+
+    // -------------------------------------------------------------------------
+    // Floating 3D Cursor Tooltips (non-interactable overlay)
+    // -------------------------------------------------------------------------
+    if !state.egui_pointer_blocked
+        && let Some(cursor_pos) = state.cursor_logical_pos
+    {
+        draw_floating_3d_tooltip(ctx, &state, cursor_pos);
+    }
 
     // -------------------------------------------------------------------------
     // Fit 3D Camera Viewport cleanly into the remaining area to the right of the left panel
@@ -185,6 +204,132 @@ pub fn render_ui_system(
     }
 
     Ok(())
+}
+
+fn draw_floating_3d_tooltip(ctx: &egui::Context, state: &AppState, cursor_pos: Vec2) {
+    let vp = ctx.viewport_rect();
+    let tip_x = (cursor_pos.x + 16.0).min((vp.max.x - 290.0).max(vp.min.x + 8.0));
+    let tip_y = (cursor_pos.y + 16.0).min((vp.max.y - 120.0).max(vp.min.y + 8.0));
+
+    if state.active_tab == AppTab::BomKit {
+        let Some(ref bom_id) = state.hovered_3d_bom_id else {
+            return;
+        };
+        let Some(item) = state.bom.find_item(bom_id) else {
+            return;
+        };
+        let qty_str = if item.spare_count > 0 {
+            format!("Qty: {} (+{} spare)", item.count, item.spare_count)
+        } else {
+            format!("Qty: {}", item.count)
+        };
+
+        egui::Area::new(egui::Id::new("so101_bom_3d_tooltip"))
+            .order(Order::Tooltip)
+            .interactable(false)
+            .fixed_pos(egui::pos2(tip_x, tip_y))
+            .show(ctx, |ui| {
+                egui::Frame::new()
+                    .fill(Color32::from_rgba_unmultiplied(16, 22, 30, 242))
+                    .stroke(Stroke::new(1.5, Color32::from_rgb(245, 184, 52)))
+                    .corner_radius(6.0)
+                    .inner_margin(egui::Margin::symmetric(10, 8))
+                    .show(ui, |ui| {
+                        ui.set_max_width(275.0);
+                        ui.label(
+                            RichText::new(&item.name)
+                                .strong()
+                                .size(13.0)
+                                .color(Color32::from_rgb(255, 222, 128)),
+                        );
+                        ui.add_space(2.0);
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(
+                                RichText::new(item.category.label())
+                                    .size(11.5)
+                                    .strong()
+                                    .color(Color32::from_rgb(136, 212, 255)),
+                            );
+                            ui.label(RichText::new("|").color(Color32::from_rgb(90, 108, 128)));
+                            ui.label(
+                                RichText::new(item.acquisition.label())
+                                    .size(11.5)
+                                    .strong()
+                                    .color(acquisition_color(item.acquisition)),
+                            );
+                            ui.label(RichText::new("|").color(Color32::from_rgb(90, 108, 128)));
+                            ui.label(
+                                RichText::new(qty_str)
+                                    .size(11.5)
+                                    .color(Color32::from_rgb(225, 234, 244)),
+                            );
+                        });
+                        ui.add_space(2.0);
+                        ui.label(
+                            RichText::new("Click to inspect")
+                                .italics()
+                                .size(11.0)
+                                .color(Color32::from_rgb(164, 186, 210)),
+                        );
+                    });
+            });
+    } else if let Some(ref info) = state.hovered_assembly {
+        let border_col = if info.status_ok {
+            Color32::from_rgb(76, 198, 146)
+        } else {
+            Color32::from_rgb(248, 72, 68)
+        };
+        egui::Area::new(egui::Id::new("so101_assembly_3d_tooltip"))
+            .order(Order::Tooltip)
+            .interactable(false)
+            .fixed_pos(egui::pos2(tip_x, tip_y))
+            .show(ctx, |ui| {
+                egui::Frame::new()
+                    .fill(Color32::from_rgba_unmultiplied(16, 22, 30, 242))
+                    .stroke(Stroke::new(1.5, border_col))
+                    .corner_radius(6.0)
+                    .inner_margin(egui::Margin::symmetric(10, 8))
+                    .show(ui, |ui| {
+                        ui.set_max_width(290.0);
+                        ui.label(
+                            RichText::new(&info.title)
+                                .strong()
+                                .size(13.0)
+                                .color(Color32::from_rgb(236, 244, 252)),
+                        );
+                        ui.label(
+                            RichText::new(&info.rail_label)
+                                .monospace()
+                                .size(11.5)
+                                .color(Color32::from_rgb(148, 212, 255)),
+                        );
+                        ui.label(
+                            RichText::new(&info.status_label)
+                                .strong()
+                                .size(11.5)
+                                .color(if info.status_ok {
+                                    Color32::from_rgb(98, 232, 148)
+                                } else {
+                                    Color32::from_rgb(255, 102, 96)
+                                }),
+                        );
+                        ui.label(
+                            RichText::new(&info.detail)
+                                .size(11.0)
+                                .color(Color32::from_rgb(178, 194, 210)),
+                        );
+                    });
+            });
+    }
+}
+
+fn acquisition_color(acq: Acquisition) -> Color32 {
+    match acq {
+        Acquisition::OwnedKit => Color32::from_rgb(92, 212, 142),
+        Acquisition::ToBuy => Color32::from_rgb(255, 176, 82),
+        Acquisition::ToPrint => Color32::from_rgb(112, 200, 255),
+        Acquisition::Optional => Color32::from_rgb(176, 172, 196),
+    }
 }
 
 fn draw_assembly_tab(ui: &mut egui::Ui, state: &mut AppState) {
@@ -347,7 +492,7 @@ fn draw_assembly_tab(ui: &mut egui::Ui, state: &mut AppState) {
 fn draw_bom_tab(
     ui: &mut egui::Ui,
     state: &mut AppState,
-    kit_q: &Query<&KitBomItemVisual>,
+    pick_q: &Query<&BomPickable>,
 ) {
     let summary = state.bom.summary();
     ui.heading(RichText::new("3D Kit & Zero-Base BOM").size(16.0));
@@ -363,6 +508,11 @@ fn draw_bom_tab(
         ))
         .size(11.5)
         .color(Color32::from_rgb(172, 190, 210)),
+    );
+    ui.label(
+        RichText::new("Hover or click any 3D workbench item or list row to cross-highlight.")
+            .size(11.0)
+            .color(Color32::from_rgb(138, 178, 206)),
     );
     ui.add_space(4.0);
 
@@ -397,6 +547,7 @@ fn draw_bom_tab(
     {
         egui::Frame::group(ui.style())
             .fill(Color32::from_rgb(24, 36, 50))
+            .stroke(Stroke::new(1.2, Color32::from_rgb(46, 196, 224)))
             .show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(
@@ -441,40 +592,60 @@ fn draw_bom_tab(
                 }
             });
         ui.add_space(4.0);
+    } else {
+        ui.label(
+            RichText::new("No item selected — click any 3D part on the workbench or a row below.")
+                .italics()
+                .size(11.5)
+                .color(Color32::from_rgb(142, 158, 176)),
+        );
+        ui.add_space(4.0);
     }
 
-    // Filtered BOM Table
+    // Filtered BOM Table with bidirectional hover & auto-scroll on 3D click
     let filtered = state.bom.filter_items(
         state.filter_category,
         state.filter_acquisition,
         state.only_unverified,
     );
+    let hovered_from_3d = state.hovered_3d_bom_id.clone();
+    let should_scroll = state.scroll_to_selected_bom;
+    let mut scrolled_selected = false;
     let mut clicked_id: Option<String> = None;
+    let mut next_ui_hover: Option<String> = None;
 
     egui::ScrollArea::vertical()
         .id_salt("bom_list_scroll")
         .show(ui, |ui| {
             for item in filtered {
                 let selected = state.selected_bom_id.as_deref() == Some(item.id.as_str());
-                let acq_color = match item.acquisition {
-                    Acquisition::OwnedKit => Color32::from_rgb(92, 212, 142),
-                    Acquisition::ToBuy => Color32::from_rgb(255, 176, 82),
-                    Acquisition::ToPrint => Color32::from_rgb(112, 200, 255),
-                    Acquisition::Optional => Color32::from_rgb(176, 172, 196),
+                let hovered_3d = hovered_from_3d.as_deref() == Some(item.id.as_str());
+                let hovered_ui = state.hovered_ui_bom_id.as_deref() == Some(item.id.as_str());
+                let is_hovered = hovered_3d || hovered_ui;
+                let acq_color = acquisition_color(item.acquisition);
+
+                let (row_bg, row_stroke) = if selected {
+                    (
+                        Color32::from_rgb(28, 66, 94),
+                        Stroke::new(1.3, Color32::from_rgb(48, 220, 248)),
+                    )
+                } else if is_hovered {
+                    (
+                        Color32::from_rgb(66, 48, 20),
+                        Stroke::new(1.3, Color32::from_rgb(245, 186, 56)),
+                    )
+                } else {
+                    (Color32::from_rgb(22, 28, 36), Stroke::NONE)
                 };
 
-                let row_bg = if selected {
-                    Color32::from_rgb(32, 68, 96)
-                } else {
-                    Color32::from_rgb(22, 28, 36)
-                };
-                egui::Frame::new()
+                let frame_resp = egui::Frame::new()
                     .fill(row_bg)
+                    .stroke(row_stroke)
                     .inner_margin(egui::Margin::symmetric(6, 4))
                     .corner_radius(4.0)
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width());
-                        let resp = ui.horizontal(|ui| {
+                        let row = ui.horizontal(|ui| {
                             ui.label(
                                 RichText::new(format!("[{}]", item.acquisition.label()))
                                     .size(10.5)
@@ -498,21 +669,38 @@ fn draw_bom_tab(
                                         .color(Color32::from_rgb(255, 196, 64)),
                                 );
                             }
-                            name_resp.clicked()
+                            (name_resp.clicked(), name_resp.hovered())
                         });
-                        if resp.inner {
-                            clicked_id = Some(item.id.clone());
-                        }
+                        row
                     });
+
+                let (name_clicked, name_hovered) = frame_resp.inner.inner;
+                if frame_resp.response.hovered() || frame_resp.inner.response.hovered() || name_hovered
+                {
+                    next_ui_hover = Some(item.id.clone());
+                }
+                if name_clicked {
+                    clicked_id = Some(item.id.clone());
+                }
+                if selected && should_scroll {
+                    frame_resp.response.scroll_to_me(Some(egui::Align::Center));
+                    scrolled_selected = true;
+                }
                 ui.add_space(3.0);
             }
         });
 
+    state.hovered_ui_bom_id = next_ui_hover;
+    if scrolled_selected {
+        state.scroll_to_selected_bom = false;
+    }
+
     if let Some(id) = clicked_id {
         state.selected_bom_id = Some(id.clone());
-        for vis in kit_q {
-            if vis.bom_id == id {
-                state.camera_focus_request = Some(vis.focus_point);
+        state.scroll_to_selected_bom = false;
+        for pick in pick_q {
+            if pick.item_id == id {
+                state.camera_focus_request = Some(pick.focus_point);
                 break;
             }
         }

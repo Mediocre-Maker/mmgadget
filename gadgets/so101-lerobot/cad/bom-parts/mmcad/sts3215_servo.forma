@@ -1,0 +1,47 @@
+# Feetech STS3215 Serial Bus Servo (SO-101 envelope: 45.4 x 24.8 x 39.6 mm)
+# Z-up mm, bottom grounded at z = 0, center of main body along X/Y = (0, 0).
+# Output spline boss sits at x = +12.5 mm, y = 0 mm, protruding to z = 39.6 mm
+# to match SO-ARM100 URDF joint axis offset (+12.5 mm X, +18.7 mm Z from center).
+units(mm)
+
+# Main anodized lower/mid housing (45.2 x 24.6 x 27.5 mm)
+_lower = box(45.2, 24.6, 27.5, z0=0.0) | bevel("vertical", 1.2, segs=2)
+_upper = box(43.8, 24.0, 7.3, z0=27.3) | bevel("vertical", 1.0, segs=2)
+
+# Mounting flange ears at +/-X ends with 4x M2 screw holes
+_flange = box(45.4, 24.8, 3.2, z0=24.6)
+  | bevel("vertical", 0.8, segs=1)
+  | cut(cyl(1.1, 4.5, segs=12), at=[(-21.0, 6.5, 26.2), (-21.0, -6.5, 26.2), (21.0, 6.5, 26.2), (21.0, -6.5, 26.2)])
+
+servo_body = _lower
+  | add(_upper)
+  | add(_flange)
+  | cut(box(5.0, 14.0, 10.5, at=(-21.2, 0.0, 7.5)))
+  | cut(box(6.0, 10.0, 4.0, at=(-20.6, 0.0, 1.5)))
+  | cut(box(24.0, 1.2, 1.2, at=(-2.0, 12.2, 13.5)))
+  | cut(box(24.0, 1.2, 1.2, at=(-2.0, -12.2, 13.5)))
+  | mat("Mat_ServoBody", color=(0.11, 0.12, 0.14), metallic=0.25, roughness=0.42)
+
+del("_lower")
+del("_upper")
+del("_flange")
+
+# Stepped upper bearing collar + output spline shaft at x = +12.5 mm
+bearing_collar = cyl(6.8, 1.8, segs=24, at=(12.5, 0.0, 35.5))
+  | mat("Mat_ServoCollar", color=(0.18, 0.19, 0.22), metallic=0.45, roughness=0.35)
+
+spline_shaft = cyl(3.0, 3.4, segs=20, at=(12.5, 0.0, 37.9))
+  | cut(cyl(1.4, 2.2, segs=12, at=(12.5, 0.0, 38.8)))
+  | mat("Mat_BrassSpline", color=(0.82, 0.66, 0.24), metallic=0.88, roughness=0.28)
+
+# Rear 3-pin JST connector block seated in the -X relief cavity
+connector_housing = box(3.2, 10.4, 6.2, at=(-20.6, 0.0, 7.2))
+  | mat("Mat_ConnectorWhite", color=(0.90, 0.90, 0.88), metallic=0.0, roughness=0.55)
+
+# Side voltage identification badge plates (recolored 12V Red vs 7.4V Blue in Blender)
+voltage_label = box(22.0, 24.9, 8.2, at=(-4.0, 0.0, 17.5))
+  | mat("Mat_ServoBadge", color=(0.82, 0.16, 0.16), metallic=0.05, roughness=0.45)
+
+# Bottom idler bearing boss at x = +12.5 mm
+idler_boss = cyl(4.5, 0.8, segs=20, z0=0.0, at=(12.5, 0.0, 0.4))
+  | mat("Mat_SteelShaft", color=(0.76, 0.78, 0.82), metallic=0.85, roughness=0.28)

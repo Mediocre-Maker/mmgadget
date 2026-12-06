@@ -1,4 +1,4 @@
-//! Shared application state resource, URL query parsing, and tab selection.
+//! Shared application state resource, URL query parsing, hover/selection sync, and tab selection.
 
 use bevy::prelude::*;
 use so101_core::{
@@ -27,6 +27,16 @@ impl AppTab {
     }
 }
 
+/// Live hover metadata for interactive 3D hardware tooltips on Assembly & Safety tabs.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AssemblyHoverInfo {
+    pub title: String,
+    pub rail_label: String,
+    pub detail: String,
+    pub status_label: String,
+    pub status_ok: bool,
+}
+
 /// Complete reactive UI + simulation state for the SO-101 digital twin.
 #[derive(Resource)]
 pub struct AppState {
@@ -49,8 +59,16 @@ pub struct AppState {
     pub filter_acquisition: Option<Acquisition>,
     pub only_unverified: bool,
     pub selected_bom_id: Option<String>,
+    pub hovered_3d_bom_id: Option<String>,
+    pub hovered_ui_bom_id: Option<String>,
+    pub scroll_to_selected_bom: bool,
     pub camera_focus_request: Option<Vec3>,
     pub camera_reset_request: bool,
+
+    // Assembly / Safety 3D hover tooltip & pointer telemetry
+    pub hovered_assembly: Option<AssemblyHoverInfo>,
+    pub cursor_logical_pos: Option<Vec2>,
+    pub egui_pointer_blocked: bool,
 
     // Safety scenarios state
     pub selected_scenario_idx: usize,
@@ -83,8 +101,14 @@ impl AppState {
             filter_acquisition: None,
             only_unverified: false,
             selected_bom_id: Some("printed_wrist_cam_mount".to_owned()),
+            hovered_3d_bom_id: None,
+            hovered_ui_bom_id: None,
+            scroll_to_selected_bom: false,
             camera_focus_request: None,
             camera_reset_request: false,
+            hovered_assembly: None,
+            cursor_logical_pos: None,
+            egui_pointer_blocked: false,
             selected_scenario_idx: 0,
             selected_variant_idx: 0,
             sim_result,
@@ -96,6 +120,42 @@ impl AppState {
         }
         state.previous_tab = state.active_tab;
         state
+    }
+
+    /// Effective hovered BOM item across both the 3D workbench and the left BOM list.
+    pub fn hovered_bom_id(&self) -> Option<&str> {
+        self.hovered_ui_bom_id
+            .as_deref()
+            .or(self.hovered_3d_bom_id.as_deref())
+    }
+
+    /// Applies a 3D workbench click selection, clearing conflicting filters if needed
+    /// so the newly clicked BOM row is immediately visible and scrolled into view.
+    pub fn select_bom_from_3d(&mut self, clicked: Option<String>) {
+        match clicked {
+            Some(id) => {
+                if let Some(item) = self.bom.find_item(&id) {
+                    if self.filter_category.is_some_and(|c| c != item.category) {
+                        self.filter_category = None;
+                    }
+                    if self
+                        .filter_acquisition
+                        .is_some_and(|a| a != item.acquisition)
+                    {
+                        self.filter_acquisition = None;
+                    }
+                    if self.only_unverified && !item.unverified {
+                        self.only_unverified = false;
+                    }
+                }
+                self.selected_bom_id = Some(id);
+                self.scroll_to_selected_bom = true;
+            }
+            None => {
+                self.selected_bom_id = None;
+                self.scroll_to_selected_bom = false;
+            }
+        }
     }
 
     pub fn recompute_sim(&mut self) {
@@ -226,5 +286,23 @@ mod tests {
         st.apply_url_query("tab=bom&pose=pick");
         assert_eq!(st.active_tab, AppTab::BomKit);
         assert_eq!(st.active_preset, Some(PosePreset::Pick));
+    }
+
+    #[test]
+    fn select_bom_from_3d_resets_conflicting_filters_and_triggers_scroll() {
+        let mut st = AppState::new(Some("?tab=bom"));
+        st.filter_category = Some(Category::Printed);
+        st.only_unverified = true;
+
+        // `multimeter` is Category::Tool and unverified=false -> both conflicting filters clear
+        st.select_bom_from_3d(Some("multimeter".to_owned()));
+        assert_eq!(st.selected_bom_id.as_deref(), Some("multimeter"));
+        assert_eq!(st.filter_category, None);
+        assert!(!st.only_unverified);
+        assert!(st.scroll_to_selected_bom);
+
+        // Background click clears selection cleanly
+        st.select_bom_from_3d(None);
+        assert_eq!(st.selected_bom_id, None);
     }
 }

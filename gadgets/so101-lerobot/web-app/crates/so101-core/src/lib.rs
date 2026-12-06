@@ -5,7 +5,9 @@
 //! run identically in native unit tests and single-threaded WASM.
 
 pub mod bom;
+pub mod bom_assets;
 pub mod kinematics;
+pub mod picking;
 pub mod scenarios;
 
 /// Embedded default zero-base BOM + electrical pin ratings (`bom/so101_pro.toml`).

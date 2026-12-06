@@ -49,10 +49,10 @@ impl OrbitCamera {
                 self.desired_target = Vec3::new(0.06, 0.14, 0.02);
             }
             AppTab::BomKit => {
-                self.desired_yaw = 0.12;
-                self.desired_pitch = 0.78;
-                self.desired_distance = 1.05;
-                self.desired_target = Vec3::new(0.0, 0.02, 0.03);
+                self.desired_yaw = 0.03;
+                self.desired_pitch = 0.88;
+                self.desired_distance = 1.86;
+                self.desired_target = Vec3::new(0.0, 0.0, 0.0);
             }
             AppTab::SafetyScenarios => {
                 self.desired_yaw = 0.28;
@@ -114,7 +114,7 @@ pub fn orbit_camera_input(
             MouseScrollUnit::Line => ev.y * 0.10,
             MouseScrollUnit::Pixel => ev.y * 0.0015,
         };
-        cam.desired_distance = (cam.desired_distance * (1.0 - scroll)).clamp(0.28, 2.20);
+        cam.desired_distance = (cam.desired_distance * (1.0 - scroll)).clamp(0.26, 2.60);
     }
 }
 

@@ -1,0 +1,26 @@
+# Compartmentalized Magnetic Fastener Organizer Tray (92 x 62 x 15 mm)
+# Z-up mm, grounded at z = 0, 4 internal bins for M3x6 / M2 / M3x8 / M3 hex nuts.
+units(mm)
+
+_outer = box(92.0, 62.0, 14.0, z0=1.0) | bevel("vertical", 4.0, segs=2)
+_bins = box(40.5, 25.5, 13.0, at=[
+  (-22.5, -14.8, 9.5),
+  (22.5, -14.8, 9.5),
+  (-22.5, 14.8, 9.5),
+  (22.5, 14.8, 9.5)
+])
+_notches = box(22.0, 4.0, 4.0, at=[(0.0, -31.0, 13.5), (0.0, 31.0, 13.5)])
+
+tray_body = _outer
+  | cut(_bins)
+  | cut(_notches)
+  | mat("Mat_TrayAnodized", color=(0.22, 0.25, 0.30), metallic=0.65, roughness=0.36)
+
+del("_outer")
+del("_bins")
+del("_notches")
+
+# Non-slip rubberized magnetic base pad under the tray
+mag_base = box(78.0, 48.0, 1.4, z0=0.0)
+  | bevel("vertical", 3.0, segs=1)
+  | mat("Mat_RubberDark", color=(0.12, 0.13, 0.15), metallic=0.0, roughness=0.80)

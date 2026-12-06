@@ -1,0 +1,42 @@
+# 3-Outlet Individually Switched Surge Power Strip (196 x 64 x 32 mm)
+# Z-up mm, grounded at z = 0, sockets arrayed along X.
+units(mm)
+
+_shell = box(196.0, 64.0, 30.0, z0=0.0) | bevel("vertical", 5.0, segs=2)
+_wells = cyl(20.5, 13.0, segs=28, at=[(-44.0, -5.5, 25.0), (8.0, -5.5, 25.0), (60.0, -5.5, 25.0)])
+_pins = cyl(2.6, 10.0, segs=12, at=[
+  (-53.5, -5.5, 17.5), (-34.5, -5.5, 17.5),
+  (-1.5, -5.5, 17.5), (17.5, -5.5, 17.5),
+  (50.5, -5.5, 17.5), (69.5, -5.5, 17.5)
+])
+_sw_recess = box(18.0, 12.0, 4.0, at=[(-44.0, 21.5, 29.0), (8.0, 21.5, 29.0), (60.0, 21.5, 29.0)])
+
+strip_housing = _shell
+  | cut(_wells)
+  | cut(_pins)
+  | cut(_sw_recess)
+  | mat("Mat_StripBody", color=(0.90, 0.91, 0.93), metallic=0.02, roughness=0.45)
+
+del("_shell")
+del("_wells")
+del("_pins")
+del("_sw_recess")
+
+# Three individual crimson illuminated rocker switches (independent emergency cut-off)
+rocker_switches = box(15.2, 9.6, 5.4, at=[(-44.0, 21.5, 30.2), (8.0, 21.5, 30.2), (60.0, 21.5, 30.2)])
+  | mat("Mat_RockerRed", color=(0.86, 0.16, 0.16), metallic=0.04, roughness=0.35)
+
+# Master power breaker button on -X end
+master_switch = box(16.0, 24.0, 5.5, at=(-82.0, 0.0, 30.2))
+  | mat("Mat_RockerRed", color=(0.86, 0.16, 0.16), metallic=0.04, roughness=0.35)
+
+# Ground clip contacts inside each socket well
+ground_clips = box(4.0, 3.0, 8.0, at=[
+  (-44.0, -24.5, 23.0), (-44.0, 13.5, 23.0),
+  (8.0, -24.5, 23.0), (8.0, 13.5, 23.0),
+  (60.0, -24.5, 23.0), (60.0, 13.5, 23.0)
+]) | mat("Mat_SteelShaft", color=(0.80, 0.82, 0.85), metallic=0.90, roughness=0.25)
+
+# Heavy AC input cord strain-relief boot on -X face
+cord_boot = cyl(6.2, 16.0, segs=16, axis=x, at=(-105.0, 0.0, 14.0))
+  | mat("Mat_RubberDark", color=(0.14, 0.15, 0.17), metallic=0.0, roughness=0.75)
