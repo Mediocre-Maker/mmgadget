@@ -241,27 +241,88 @@ fn version_and_schema_json_match_contract() {
 }
 
 #[test]
-fn real_repo_voice_clone_list_info_verify_and_pack() {
+fn real_repo_list_skips_readme_when_no_gadgets_present() {
     let root = repo_root();
+    let root_str = root.to_str().unwrap();
+    assert!(
+        root.join("gadgets/README.md").is_file(),
+        "expected gadgets/README.md in repository"
+    );
+
+    let list_out = run_cmd(&["--root", root_str, "list", "--json"], &[]);
+    assert_eq!(list_out.status.code(), Some(0));
+    let list_json = parse_stdout_json(&list_out);
+    assert_eq!(list_json.get("ok").and_then(JsonValue::as_bool), Some(true));
+    assert_eq!(list_json.get("exit_code").and_then(JsonValue::as_i64), Some(0));
+    assert_eq!(list_json.get("count").and_then(JsonValue::as_i64), Some(0));
+    let gadgets = list_json
+        .get("gadgets")
+        .and_then(JsonValue::as_array)
+        .expect("gadgets array");
+    assert!(gadgets.is_empty(), "expected empty gadgets array, got {gadgets:?}");
+
+    let human_out = run_cmd(&["--root", root_str, "list"], &[]);
+    assert_eq!(human_out.status.code(), Some(0));
+    assert_eq!(
+        String::from_utf8_lossy(&human_out.stdout).trim(),
+        "No gadgets found under gadgets/."
+    );
+}
+
+#[test]
+fn concept_fixture_list_info_verify_and_pack_skip_non_gadget_files() {
+    let tmp = TempDir::new("concept-fixture");
+    let root = tmp.path().join("repo");
+    let gadget_dir = root.join("gadgets/hinge-concept");
+    fs::create_dir_all(&gadget_dir).unwrap();
+    fs::create_dir_all(root.join("gadgets/.hidden-dir")).unwrap();
+
+    // Non-gadget files and dot-directories in gadgets/ must be cleanly skipped by `list`.
+    fs::write(root.join("gadgets/README.md"), "# Gadgets\n").unwrap();
+    fs::write(root.join("gadgets/.hidden-dir/gadget.toml"), "").unwrap();
+
+    fs::write(gadget_dir.join("DESIGN.md"), "# Hinge Concept Design\n").unwrap();
+    fs::write(gadget_dir.join("ROADMAP.md"), "# Hinge Concept Roadmap\n").unwrap();
+    fs::write(
+        gadget_dir.join("gadget.toml"),
+        r#"[gadget]
+id = "hinge-concept"
+name = "Hinge Concept"
+version = "0.1.0"
+summary = "Print-in-place living hinge concept"
+status = "concept"
+license = "MIT"
+tags = ["mechanism", "3d-print"]
+docs = ["DESIGN.md", "ROADMAP.md"]
+
+[pack]
+include = ["DESIGN.md", "ROADMAP.md"]
+checksums = true
+"#,
+    )
+    .unwrap();
+
     let root_str = root.to_str().unwrap();
 
     let list_out = run_cmd(&["--root", root_str, "list", "--json"], &[]);
     assert_eq!(list_out.status.code(), Some(0));
     let list_json = parse_stdout_json(&list_out);
     assert_eq!(list_json.get("ok").and_then(JsonValue::as_bool), Some(true));
+    assert_eq!(list_json.get("count").and_then(JsonValue::as_i64), Some(1));
     let gadgets = list_json
         .get("gadgets")
         .and_then(JsonValue::as_array)
         .unwrap();
-    let vc = gadgets
-        .iter()
-        .find(|g| g.get("id").and_then(JsonValue::as_str) == Some("voice-clone"))
-        .expect("voice-clone in list");
-    assert_eq!(vc.get("status").and_then(JsonValue::as_str), Some("concept"));
-    assert_eq!(vc.get("has_cad").and_then(JsonValue::as_bool), Some(false));
-    assert_eq!(vc.get("has_sim").and_then(JsonValue::as_bool), Some(false));
+    assert_eq!(gadgets.len(), 1);
+    let hc = &gadgets[0];
+    assert_eq!(hc.get("id").and_then(JsonValue::as_str), Some("hinge-concept"));
+    assert_eq!(hc.get("status").and_then(JsonValue::as_str), Some("concept"));
+    assert_eq!(hc.get("manifest_present").and_then(JsonValue::as_bool), Some(true));
+    assert_eq!(hc.get("manifest_valid").and_then(JsonValue::as_bool), Some(true));
+    assert_eq!(hc.get("has_cad").and_then(JsonValue::as_bool), Some(false));
+    assert_eq!(hc.get("has_sim").and_then(JsonValue::as_bool), Some(false));
 
-    let info_out = run_cmd(&["--root", root_str, "info", "voice-clone", "--json"], &[]);
+    let info_out = run_cmd(&["--root", root_str, "info", "hinge-concept", "--json"], &[]);
     assert_eq!(info_out.status.code(), Some(0));
     let info_json = parse_stdout_json(&info_out);
     assert_eq!(
@@ -272,7 +333,7 @@ fn real_repo_voice_clone_list_info_verify_and_pack() {
         Some(true)
     );
 
-    let verify_out = run_cmd(&["--root", root_str, "verify", "voice-clone", "--json"], &[]);
+    let verify_out = run_cmd(&["--root", root_str, "verify", "hinge-concept", "--json"], &[]);
     assert_eq!(verify_out.status.code(), Some(0));
     let verify_json = parse_stdout_json(&verify_out);
     assert_eq!(verify_json.get("pass").and_then(JsonValue::as_bool), Some(true));
@@ -301,14 +362,13 @@ fn real_repo_voice_clone_list_info_verify_and_pack() {
         Some("skipped")
     );
 
-    let tmp = TempDir::new("vc-pack");
     let out_dir = tmp.path().join("dist");
     let pack_out = run_cmd(
         &[
             "--root",
             root_str,
             "pack",
-            "voice-clone",
+            "hinge-concept",
             "--out",
             out_dir.to_str().unwrap(),
             "--json",

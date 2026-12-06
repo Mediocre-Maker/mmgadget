@@ -59,7 +59,7 @@ fn commands_json() -> JsonValue {
             "Load and validate <root>/gadgets/<name>/gadget.toml and inspect resolved paths, DFM settings, and simulation metadata.",
             vec![arg_spec("name", "string", true, "Lowercase kebab-case gadget directory ID.")],
             vec![flag_spec("--json", None, "boolean", false, Some(JsonValue::Bool(false)), None, "Emit JSON envelope.")],
-            vec!["mmgadget info voice-clone --json"],
+            vec!["mmgadget info demo-bracket --json"],
         ),
         cmd_spec(
             "new",
@@ -75,7 +75,7 @@ fn commands_json() -> JsonValue {
             ],
             vec![
                 "mmgadget new tension-latch --summary \"Compliant snap latch\" --sim rubber-band --json",
-                "mmgadget new web-widget --no-cad --json",
+                "mmgadget new bracket-concept --no-cad --json",
             ],
         ),
         cmd_spec(
@@ -96,7 +96,7 @@ fn commands_json() -> JsonValue {
                 flag_spec("--mmsim-bin", None, "path", false, None, None, "Override mmsim executable path."),
                 flag_spec("--json", None, "boolean", false, Some(JsonValue::Bool(false)), None, "Emit JSON envelope."),
             ],
-            vec!["mmgadget verify voice-clone --json", "mmgadget verify my-mechanism --json"],
+            vec!["mmgadget verify demo-bracket --json", "mmgadget verify tension-latch --json"],
         ),
         cmd_spec(
             "pack",

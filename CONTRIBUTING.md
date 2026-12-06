@@ -8,7 +8,7 @@ This repository is an open-source project released under the **MIT License**.
 Please feel free to open a **GitHub Issue** anytime for:
 
 - Bug reports (reproduction steps, environment details, and expected vs. actual behavior are greatly appreciated)
-- Ideas for new physical mechanisms or web gadgets, feature suggestions, and feedback
+- Ideas for new physical mechanisms or 3D-printable hardware gadgets, feature suggestions, and feedback
 - Documentation typos or requests for clearer explanations
 
 ## No External Pull Requests
@@ -31,7 +31,7 @@ To keep maintenance and project operations simple and focused, **we do not accep
 아래 내용은 **GitHub Issues**를 통해 언제든 편하게 남겨 주세요.
 
 - 버그 제보 (재현 방법, 사용 환경, 기대 동작과 실제 동작을 함께 적어 주시면 큰 도움이 됩니다)
-- 새로운 기구·웹 가젯 아이디어, 개선 제안, 사용 후기 및 피드백
+- 새로운 기구·3D 프린팅 하드웨어 가젯 아이디어, 개선 제안, 사용 후기 및 피드백
 - 문서 오타나 설명 보완 요청
 
 ### 외부 Pull Request 미접수 안내
