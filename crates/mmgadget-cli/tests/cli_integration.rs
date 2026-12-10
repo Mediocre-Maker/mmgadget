@@ -1023,6 +1023,152 @@ docs = []
     assert_eq!(ij.get("error_code").and_then(JsonValue::as_str), Some("invalid_manifest"));
 }
 
+#[cfg(unix)]
+#[test]
+fn verify_and_pack_plates_previews_and_zip_archive() {
+    use mmgadget_cli::zip_writer::{validate_3mf_opc_archive, write_deterministic_zip};
+
+    let tmp = TempDir::new("plates-and-zip");
+    let root = tmp.path().join("repo");
+    let tools = tmp.path().join("tools");
+    let gadget_dir = root.join("gadgets/plated-kit");
+    let src_dir = tmp.path().join("zip-src");
+    fs::create_dir_all(gadget_dir.join("cad/plates/previews")).unwrap();
+    fs::create_dir_all(&tools).unwrap();
+    fs::create_dir_all(&src_dir).unwrap();
+
+    fs::write(gadget_dir.join("README.md"), "# Plated Kit\n").unwrap();
+    fs::write(gadget_dir.join("cad/part.stl"), "solid mock\nendsolid mock\n").unwrap();
+
+    // Build a minimal valid 3MF OPC/ZIP archive using our pure-Rust writer
+    fs::write(src_dir.join("ct.xml"), "<Types/>").unwrap();
+    fs::write(src_dir.join("rels.xml"), "<Relationships/>").unwrap();
+    fs::write(src_dir.join("model.xml"), "<model unit=\"millimeter\"/>").unwrap();
+    fs::write(src_dir.join("settings.xml"), "<config/>").unwrap();
+    let plate_3mf = gadget_dir.join("cad/plates/Plate0.3mf");
+    write_deterministic_zip(
+        &plate_3mf,
+        &[
+            ("[Content_Types].xml".to_owned(), src_dir.join("ct.xml")),
+            ("_rels/.rels".to_owned(), src_dir.join("rels.xml")),
+            ("3D/3dmodel.model".to_owned(), src_dir.join("model.xml")),
+            (
+                "Metadata/model_settings.config".to_owned(),
+                src_dir.join("settings.xml"),
+            ),
+        ],
+    )
+    .expect("write minimal 3MF");
+
+    // Minimal valid 24-byte PNG header (signature + 13-byte IHDR for 16x16)
+    let mut png_bytes = Vec::new();
+    png_bytes.extend_from_slice(b"\x89PNG\r\n\x1a\n");
+    png_bytes.extend_from_slice(&13u32.to_be_bytes());
+    png_bytes.extend_from_slice(b"IHDR");
+    png_bytes.extend_from_slice(&16u32.to_be_bytes());
+    png_bytes.extend_from_slice(&16u32.to_be_bytes());
+    png_bytes.extend_from_slice(&[8, 2, 0, 0, 0, 0, 0, 0, 0]);
+    fs::write(gadget_dir.join("cad/plates/previews/Plate0_preview.png"), &png_bytes).unwrap();
+
+    fs::write(
+        gadget_dir.join("gadget.toml"),
+        r#"[gadget]
+id = "plated-kit"
+name = "Plated Kit"
+version = "0.1.0"
+summary = "Test gadget with plated 3MF, preview PNG, and zip bundle"
+status = "prototype"
+license = "MIT"
+docs = ["README.md"]
+
+[cad]
+source = "cad/part.stl"
+unit = "mm"
+strict = true
+print_check = true
+plates = ["cad/plates/Plate0.3mf"]
+plate_previews = ["cad/plates/previews/Plate0_preview.png"]
+
+[pack]
+include = ["README.md"]
+checksums = true
+archive = "plated-kit-bundle.zip"
+"#,
+    )
+    .unwrap();
+
+    let (mmcad_bin, _, _) = install_mock_tools(&tools, "pass", "pass");
+    let root_str = root.to_str().unwrap();
+
+    let v_out = run_cmd(
+        &[
+            "--root",
+            root_str,
+            "--mmcad-bin",
+            mmcad_bin.to_str().unwrap(),
+            "verify",
+            "plated-kit",
+            "--json",
+        ],
+        &[],
+    );
+    assert_eq!(v_out.status.code(), Some(0));
+    let vj = parse_stdout_json(&v_out);
+    assert_eq!(vj.get("pass").and_then(JsonValue::as_bool), Some(true));
+    assert_eq!(
+        vj.get("stages")
+            .and_then(|s| s.get("cad"))
+            .and_then(|c| c.get("plates"))
+            .and_then(JsonValue::as_array)
+            .map(<[JsonValue]>::len),
+        Some(1)
+    );
+
+    let bundle_dir = tmp.path().join("packed-bundle");
+    let p_out = run_cmd(
+        &[
+            "--root",
+            root_str,
+            "--mmcad-bin",
+            mmcad_bin.to_str().unwrap(),
+            "pack",
+            "plated-kit",
+            "--out",
+            bundle_dir.to_str().unwrap(),
+            "--json",
+        ],
+        &[],
+    );
+    assert_eq!(p_out.status.code(), Some(0));
+    let pj = parse_stdout_json(&p_out);
+    assert_eq!(pj.get("packed").and_then(JsonValue::as_bool), Some(true));
+    assert_eq!(
+        pj.get("archive").and_then(JsonValue::as_str),
+        Some("plated-kit-bundle.zip")
+    );
+    assert!(bundle_dir.join("cad/plates/Plate0.3mf").is_file());
+    assert!(bundle_dir.join("cad/plates/previews/Plate0_preview.png").is_file());
+    assert!(bundle_dir.join("plated-kit-bundle.zip").is_file());
+    verify_sha256sums_file(&bundle_dir);
+
+    // Confirm corrupt 3MF triggers exit 2 during verify
+    fs::write(&plate_3mf, b"not-a-zip").unwrap();
+    assert!(validate_3mf_opc_archive(&plate_3mf).is_err());
+    let fail_out = run_cmd(
+        &[
+            "--root",
+            root_str,
+            "--mmcad-bin",
+            mmcad_bin.to_str().unwrap(),
+            "verify",
+            "plated-kit",
+            "--json",
+        ],
+        &[],
+    );
+    assert_eq!(fail_out.status.code(), Some(2));
+}
+
 fn verify_sha256sums_file(bundle_dir: &Path) {
     let sums = fs::read_to_string(bundle_dir.join("SHA256SUMS.txt")).expect("read SHA256SUMS.txt");
     let lines: Vec<&str> = sums.lines().collect();

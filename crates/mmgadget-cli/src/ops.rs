@@ -15,6 +15,9 @@ use crate::manifest::{
 use crate::sha256::sha256_file;
 use crate::toml_subset::toml_escape_string;
 use crate::tools::{resolve_tool_bin, run_tool_command};
+use crate::zip_writer::{
+    validate_3mf_opc_archive, validate_png_header, write_deterministic_zip,
+};
 
 /// Options for `mmgadget new`.
 #[derive(Clone, Debug)]
@@ -244,6 +247,20 @@ pub fn op_info(root: &Path, name: &str, json_mode: bool) -> Result<CliOutcome, C
                 )
                 .field("render_png", cad.render_png.clone())
                 .field("draw_svg", cad.draw_svg.clone())
+                .field(
+                    "plates",
+                    cad.plates
+                        .iter()
+                        .map(|raw| inspect_rel_file_json(&gadget_dir, raw))
+                        .collect::<Vec<_>>(),
+                )
+                .field(
+                    "plate_previews",
+                    cad.plate_previews
+                        .iter()
+                        .map(|raw| inspect_rel_file_json(&gadget_dir, raw))
+                        .collect::<Vec<_>>(),
+                )
                 .build()
         }
     };
@@ -311,6 +328,7 @@ pub fn op_info(root: &Path, name: &str, json_mode: bool) -> Result<CliOutcome, C
                 .field("include", include_json)
                 .field("slicer_profile", manifest.pack.slicer_profile.clone())
                 .field("checksums", manifest.pack.checksums)
+                .field("archive", manifest.pack.archive.clone())
                 .build(),
         )
         .field("integrity", integrity.to_json_value())
@@ -640,7 +658,81 @@ fn execute_verify(root: &Path, opts: &VerifyOptions) -> Result<VerifyExecution, 
 
             cad_raw_json = Some(out.stdout);
 
-            JsonObject::new()
+            // Validate declared plated .3mf deliverables and preview .png files
+            let mut plates_json: Vec<JsonValue> = Vec::with_capacity(cad.plates.len());
+            for plate_raw in &cad.plates {
+                let plate_rel = validate_safe_rel_path(plate_raw)
+                    .map_err(|e| CliError::unsafe_path(format!("[cad].plates: {e}")))?;
+                let plate_abs = gadget_dir.join(&plate_rel);
+                match validate_3mf_opc_archive(&plate_abs) {
+                    Ok(rep) => {
+                        plates_json.push(
+                            JsonObject::new()
+                                .field("path", plate_rel.as_str())
+                                .field("pass", true)
+                                .field("entries", rep.entry_count)
+                                .field("has_model_settings", rep.has_model_settings)
+                                .field("external_models", rep.external_model_count)
+                                .field("bytes", rep.bytes)
+                                .build(),
+                        );
+                    }
+                    Err(reason) => {
+                        cad_pass = false;
+                        violations.push(
+                            JsonObject::new()
+                                .field("stage", "cad")
+                                .field("message", format!("plate '{plate_rel}': {reason}"))
+                                .build(),
+                        );
+                        plates_json.push(
+                            JsonObject::new()
+                                .field("path", plate_rel.as_str())
+                                .field("pass", false)
+                                .field("error", reason)
+                                .build(),
+                        );
+                    }
+                }
+            }
+
+            let mut previews_json: Vec<JsonValue> = Vec::with_capacity(cad.plate_previews.len());
+            for prev_raw in &cad.plate_previews {
+                let prev_rel = validate_safe_rel_path(prev_raw)
+                    .map_err(|e| CliError::unsafe_path(format!("[cad].plate_previews: {e}")))?;
+                let prev_abs = gadget_dir.join(&prev_rel);
+                match validate_png_header(&prev_abs) {
+                    Ok(rep) => {
+                        previews_json.push(
+                            JsonObject::new()
+                                .field("path", prev_rel.as_str())
+                                .field("pass", true)
+                                .field("width", rep.width as u64)
+                                .field("height", rep.height as u64)
+                                .field("bytes", rep.bytes)
+                                .build(),
+                        );
+                    }
+                    Err(reason) => {
+                        cad_pass = false;
+                        violations.push(
+                            JsonObject::new()
+                                .field("stage", "cad")
+                                .field("message", format!("plate preview '{prev_rel}': {reason}"))
+                                .build(),
+                        );
+                        previews_json.push(
+                            JsonObject::new()
+                                .field("path", prev_rel.as_str())
+                                .field("pass", false)
+                                .field("error", reason)
+                                .build(),
+                        );
+                    }
+                }
+            }
+
+            let mut cad_obj = JsonObject::new()
                 .field("status", if cad_pass { "passed" } else { "failed" })
                 .field("pass", cad_pass)
                 .field("executed", true)
@@ -650,8 +742,14 @@ fn execute_verify(root: &Path, opts: &VerifyOptions) -> Result<VerifyExecution, 
                 .field("source_kind", source_kind.as_str())
                 .field("tool_exit_code", out.exit_code)
                 .field("elapsed_ms", out.elapsed_ms)
-                .field("report", parsed)
-                .build()
+                .field("report", parsed);
+            if !plates_json.is_empty() {
+                cad_obj = cad_obj.field("plates", plates_json);
+            }
+            if !previews_json.is_empty() {
+                cad_obj = cad_obj.field("plate_previews", previews_json);
+            }
+            cad_obj.build()
         }
     };
 
@@ -916,15 +1014,25 @@ pub fn op_pack(root: &Path, opts: &PackOptions, json_mode: bool) -> Result<CliOu
     })?;
     staged.insert("gadget.toml".to_owned(), manifest_dest);
 
-    // 2. Copy docs and [pack].include
+    // 2. Copy docs, [pack].include, and declared [cad].plates / [cad].plate_previews
     let mut copy_rels: Vec<String> = Vec::new();
-    for raw in manifest.gadget.docs.iter().chain(manifest.pack.include.iter()) {
+    let cad_extra_iter = manifest.cad.iter().flat_map(|c| {
+        c.plates.iter().chain(c.plate_previews.iter())
+    });
+    for raw in manifest
+        .gadget
+        .docs
+        .iter()
+        .chain(manifest.pack.include.iter())
+        .chain(cad_extra_iter)
+    {
         let rel = validate_safe_rel_path(raw)
             .map_err(|e| CliError::unsafe_path(format!("unsafe bundle include path '{raw}': {e}")))?;
         if matches!(
             rel.as_str(),
             "gadget.toml" | "bundle-manifest.json" | "SHA256SUMS.txt"
-        ) {
+        ) || manifest.pack.archive.as_deref() == Some(rel.as_str())
+        {
             return Err(CliError::unsafe_path(format!(
                 "path '{rel}' collides with reserved bundle metadata filename"
             )));
@@ -1175,6 +1283,7 @@ pub fn op_pack(root: &Path, opts: &PackOptions, json_mode: bool) -> Result<CliOu
     })?;
 
     let mut checksums_rel: Option<&str> = None;
+    let checksums_abs = opts.out_dir.join("SHA256SUMS.txt");
     if manifest.pack.checksums {
         let bm_digest = sha256_file(&bundle_manifest_abs).map_err(|e| {
             CliError::io(format!("failed hashing bundle-manifest.json: {e}"))
@@ -1186,13 +1295,39 @@ pub fn op_pack(root: &Path, opts: &PackOptions, json_mode: bool) -> Result<CliOu
         for (rel, digest) in &checksum_lines {
             sums_buf.push_str(&format!("{digest}  {rel}\n"));
         }
-        fs::write(opts.out_dir.join("SHA256SUMS.txt"), sums_buf).map_err(|e| {
+        fs::write(&checksums_abs, sums_buf).map_err(|e| {
             CliError::io(format!("failed writing SHA256SUMS.txt: {e}"))
         })?;
         checksums_rel = Some("SHA256SUMS.txt");
     }
 
-    let payload = JsonObject::new()
+    // 6. Optional deterministic .zip bundle archive (pure-Rust zero-dependency PKZIP)
+    let mut archive_rel: Option<String> = None;
+    let mut archive_bytes: Option<u64> = None;
+    let mut archive_sha256: Option<String> = None;
+    if let Some(ref arc_name) = manifest.pack.archive {
+        let mut zip_entries: Vec<(String, PathBuf)> = staged
+            .iter()
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        zip_entries.push(("bundle-manifest.json".to_owned(), bundle_manifest_abs.clone()));
+        if manifest.pack.checksums {
+            zip_entries.push(("SHA256SUMS.txt".to_owned(), checksums_abs.clone()));
+        }
+        zip_entries.sort_by(|a, b| a.0.cmp(&b.0));
+
+        let archive_abs = opts.out_dir.join(arc_name);
+        let written_bytes = write_deterministic_zip(&archive_abs, &zip_entries)
+            .map_err(|e| CliError::io(format!("failed creating archive '{arc_name}': {e}")))?;
+        let digest = sha256_file(&archive_abs).map_err(|e| {
+            CliError::io(format!("failed hashing archive '{arc_name}': {e}"))
+        })?;
+        archive_rel = Some(arc_name.clone());
+        archive_bytes = Some(written_bytes);
+        archive_sha256 = Some(digest);
+    }
+
+    let mut payload_obj = JsonObject::new()
         .field("ok", true)
         .field("exit_code", EXIT_OK)
         .field("tool", TOOL_NAME)
@@ -1209,8 +1344,14 @@ pub fn op_pack(root: &Path, opts: &PackOptions, json_mode: bool) -> Result<CliOu
                 .keys()
                 .map(|k| JsonValue::Str(k.clone()))
                 .collect::<Vec<_>>(),
-        )
-        .build();
+        );
+    if let Some(ref arc) = archive_rel {
+        payload_obj = payload_obj
+            .field("archive", arc.as_str())
+            .field("archive_bytes", archive_bytes)
+            .field("archive_sha256", archive_sha256.clone());
+    }
+    let payload = payload_obj.build();
 
     let stdout = if json_mode {
         payload.to_compact_string()

@@ -166,6 +166,8 @@ fn manifest_schema_json() -> JsonValue {
                             .field("exports", field_spec("array<string>", false, Some(&["3mf", "stl", "step", "glb"]), Some(JsonValue::Array(vec![])), "CAD export formats produced during `pack`."))
                             .field("render_png", field_spec("boolean|path", false, None, None, "Optional preview PNG filename (or true for preview.png) rendered during `pack`."))
                             .field("draw_svg", field_spec("boolean|path", false, None, None, "Optional orthographic SVG blueprint filename (or true for blueprint.svg) generated during `pack`."))
+                            .field("plates", field_spec("array<path>", false, None, Some(JsonValue::Array(vec![])), "Optional safe relative paths to ready-to-slice plated .3mf deliverables validated during `verify` and included during `pack`."))
+                            .field("plate_previews", field_spec("array<path>", false, None, Some(JsonValue::Array(vec![])), "Optional safe relative paths to plate preview .png images validated during `verify` and included during `pack`."))
                             .build(),
                     ),
                 )
@@ -195,6 +197,7 @@ fn manifest_schema_json() -> JsonValue {
                             .field("include", field_spec("array<path>", false, None, Some(JsonValue::Array(vec![])), "Additional safe relative files included in packed bundles."))
                             .field("slicer_profile", field_spec("string", false, None, None, "Optional target slicer profile identifier recorded in bundle-manifest.json."))
                             .field("checksums", field_spec("boolean", false, None, Some(JsonValue::Bool(true)), "Generate SHA256SUMS.txt alongside bundle-manifest.json."))
+                            .field("archive", field_spec("string", false, None, None, "Optional single .zip filename created inside --out containing all staged artifacts, bundle-manifest.json, and SHA256SUMS.txt."))
                             .build(),
                     ),
                 )

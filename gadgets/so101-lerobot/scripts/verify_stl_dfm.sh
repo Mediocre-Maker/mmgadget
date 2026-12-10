@@ -168,9 +168,54 @@ summary["mesh_integrity_ok"] = bool(
     all_watertight and all_manifold and all_bed_fit and all_positive_volume
 )
 
+# Also verify Bambu Lab X2D plated 3MF deliverables & previews when present
+plates_verifier = gadget_dir / "scripts" / "verify_x2d_plates.py"
+plates_dir = gadget_dir / "cad" / "plates"
+plated_ok = True
+if plates_verifier.is_file() and plates_dir.is_dir():
+    vproc = subprocess.run(
+        [
+            sys.executable,
+            str(plates_verifier),
+            "--gadget-dir",
+            str(gadget_dir),
+            "--mmcad-bin",
+            mmcad_bin,
+            "--json",
+        ],
+        capture_output=True,
+        text=True,
+    )
+    if vproc.returncode not in (0, 2):
+        sys.stderr.write(f"verify_x2d_plates.py runtime error: exit={vproc.returncode}\n{vproc.stderr}\n")
+        sys.exit(1)
+    vdata = json.loads(vproc.stdout)
+    plated_ok = bool(vproc.returncode == 0 and vdata.get("pass", False))
+    summary["plated_3mf_ok"] = plated_ok
+    summary["plated_3mf"] = {
+        "pass": plated_ok,
+        "plate_count": vdata.get("plate_count"),
+        "total_part_instances": vdata.get("total_part_instances"),
+        "violation_count": vdata.get("violation_count"),
+        "combined_3mf": vdata.get("combined_3mf"),
+        "plates": [
+            {
+                "filename": p["filename"],
+                "pass": p["pass"],
+                "part_count": p["part_count"],
+                "min_z_mm": p["min_z_mm"],
+                "max_z_mm": p["max_z_mm"],
+                "span_mm": p["span_mm"],
+                "min_inter_part_xy_clearance_mm": p["min_inter_part_xy_clearance_mm"],
+                "mmcad_inspect": p["mmcad_inspect"],
+            }
+            for p in vdata.get("plates", [])
+        ],
+    }
+
 out_text = json.dumps(summary, indent=2) + "\n"
 if out_json_path:
     pathlib.Path(out_json_path).write_text(out_text, encoding="utf-8")
 sys.stdout.write(out_text)
-sys.exit(0 if summary["mesh_integrity_ok"] else 2)
+sys.exit(0 if (summary["mesh_integrity_ok"] and plated_ok) else 2)
 PY

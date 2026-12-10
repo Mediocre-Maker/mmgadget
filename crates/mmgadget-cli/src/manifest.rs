@@ -178,6 +178,8 @@ pub struct CadSection {
     pub exports: Vec<String>,
     pub render_png: Option<String>,
     pub draw_svg: Option<String>,
+    pub plates: Vec<String>,
+    pub plate_previews: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -197,6 +199,7 @@ pub struct PackSection {
     pub include: Vec<String>,
     pub slicer_profile: Option<String>,
     pub checksums: bool,
+    pub archive: Option<String>,
 }
 
 impl Default for PackSection {
@@ -205,6 +208,7 @@ impl Default for PackSection {
             include: Vec::new(),
             slicer_profile: None,
             checksums: true,
+            archive: None,
         }
     }
 }
@@ -441,6 +445,8 @@ fn parse_cad_section(doc: &TomlDoc) -> Result<Option<CadSection>, CliError> {
         "exports",
         "render_png",
         "draw_svg",
+        "plates",
+        "plate_previews",
     ];
     reject_unknown_keys("cad", entries, ALLOWED)?;
 
@@ -511,6 +517,23 @@ fn parse_cad_section(doc: &TomlDoc) -> Result<Option<CadSection>, CliError> {
     let render_png = opt_bool_or_path("cad", entries, "render_png", "preview.png")?;
     let draw_svg = opt_bool_or_path("cad", entries, "draw_svg", "blueprint.svg")?;
 
+    let plates = opt_string_array("cad", entries, "plates")?.unwrap_or_default();
+    for p in &plates {
+        if !p.to_ascii_lowercase().ends_with(".3mf") {
+            return Err(CliError::invalid_manifest(format!(
+                "[cad].plates entry '{p}' must end with .3mf"
+            )));
+        }
+    }
+    let plate_previews = opt_string_array("cad", entries, "plate_previews")?.unwrap_or_default();
+    for p in &plate_previews {
+        if !p.to_ascii_lowercase().ends_with(".png") {
+            return Err(CliError::invalid_manifest(format!(
+                "[cad].plate_previews entry '{p}' must end with .png"
+            )));
+        }
+    }
+
     Ok(Some(CadSection {
         tool,
         source,
@@ -525,6 +548,8 @@ fn parse_cad_section(doc: &TomlDoc) -> Result<Option<CadSection>, CliError> {
         exports,
         render_png,
         draw_svg,
+        plates,
+        plate_previews,
     }))
 }
 
@@ -627,17 +652,28 @@ fn parse_pack_section(doc: &TomlDoc) -> Result<PackSection, CliError> {
         return Ok(PackSection::default());
     };
 
-    const ALLOWED: &[&str] = &["include", "slicer_profile", "checksums"];
+    const ALLOWED: &[&str] = &["include", "slicer_profile", "checksums", "archive"];
     reject_unknown_keys("pack", entries, ALLOWED)?;
 
     let include = opt_string_array("pack", entries, "include")?.unwrap_or_default();
     let slicer_profile = opt_nonempty_string("pack", entries, "slicer_profile")?;
     let checksums = opt_bool("pack", entries, "checksums")?.unwrap_or(true);
+    let archive = opt_nonempty_string("pack", entries, "archive")?;
+    if let Some(ref arc) = archive {
+        let norm = validate_safe_rel_path(arc)
+            .map_err(|e| CliError::invalid_manifest(format!("[pack].archive: {e}")))?;
+        if norm.contains('/') || !norm.to_ascii_lowercase().ends_with(".zip") {
+            return Err(CliError::invalid_manifest(format!(
+                "[pack].archive '{arc}' must be a single .zip filename without path separators"
+            )));
+        }
+    }
 
     Ok(PackSection {
         include,
         slicer_profile,
         checksums,
+        archive,
     })
 }
 
@@ -692,6 +728,28 @@ pub fn check_manifest_integrity(
             && let Err(e) = validate_safe_rel_path(draw)
         {
             violations.push(format!("cad.draw_svg: {e}"));
+        }
+        for plate in &cad.plates {
+            checked_files += 1;
+            check_existing_rel_file(
+                "cad.plates",
+                plate,
+                gadget_dir,
+                canon_dir.as_deref(),
+                &mut seen_paths,
+                &mut violations,
+            );
+        }
+        for preview in &cad.plate_previews {
+            checked_files += 1;
+            check_existing_rel_file(
+                "cad.plate_previews",
+                preview,
+                gadget_dir,
+                canon_dir.as_deref(),
+                &mut seen_paths,
+                &mut violations,
+            );
         }
     }
 

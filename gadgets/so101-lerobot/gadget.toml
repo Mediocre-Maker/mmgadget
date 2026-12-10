@@ -21,16 +21,43 @@ print_check = true
 min_wall_mm = 0.8
 max_overhang_deg = 45.0
 bed_mm = "256x256x260"
+plates = [
+    "cad/plates/Plate0_Gauges.3mf",
+    "cad/plates/Plate1_Follower_Large_White.3mf",
+    "cad/plates/Plate2_Follower_Small_White.3mf",
+    "cad/plates/Plate3_Leader_Large_Black.3mf",
+    "cad/plates/Plate4_Leader_Small_Black.3mf",
+    "cad/plates/SO101_X2D_AllPlates.3mf",
+]
+plate_previews = [
+    "cad/plates/previews/Plate0_Gauges_preview.png",
+    "cad/plates/previews/Plate1_Follower_Large_White_preview.png",
+    "cad/plates/previews/Plate2_Follower_Small_White_preview.png",
+    "cad/plates/previews/Plate3_Leader_Large_Black_preview.png",
+    "cad/plates/previews/Plate4_Leader_Small_Black_preview.png",
+]
 
 [pack]
 slicer_profile = "bambu-x2d-ams-pla-plus-0.20mm"
 checksums = true
+archive = "so101-lerobot-bambu-bundle.zip"
 include = [
     "README.md",
     "README.ko.md",
     "THIRD_PARTY_NOTICES.md",
     "bom/so101_pro.toml",
     "cad/upstream-manifest.json",
+    "cad/plates/Plate0_Gauges.3mf",
+    "cad/plates/Plate1_Follower_Large_White.3mf",
+    "cad/plates/Plate2_Follower_Small_White.3mf",
+    "cad/plates/Plate3_Leader_Large_Black.3mf",
+    "cad/plates/Plate4_Leader_Small_Black.3mf",
+    "cad/plates/SO101_X2D_AllPlates.3mf",
+    "cad/plates/previews/Plate0_Gauges_preview.png",
+    "cad/plates/previews/Plate1_Follower_Large_White_preview.png",
+    "cad/plates/previews/Plate2_Follower_Small_White_preview.png",
+    "cad/plates/previews/Plate3_Leader_Large_Black_preview.png",
+    "cad/plates/previews/Plate4_Leader_Small_Black_preview.png",
     "cad/meshes/gauges/Gauge_0.STL",
     "cad/meshes/gauges/Gauge_tight_1.STL",
     "cad/meshes/gauges/Lego_Size_Test_02_zero.STL",

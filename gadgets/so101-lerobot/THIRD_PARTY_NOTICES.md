@@ -17,6 +17,7 @@ It bundles and adapts third-party open-source mechanical meshes, kinematics defi
   - `Optional/Mount_Helper/stl/mount_helper v2.stl` (vendored as `cad/meshes/optional/mount_helper_v2.stl`)
   - `Optional/SO101_Wrist_Cam_Hex-Nut_Mount_32x32_UVC_Module/stl/SO-ARM101_camera_wrist_mount.stl` (vendored as `cad/meshes/optional/SO-ARM101_camera_wrist_mount.stl`)
 - **Derived Assets & Kinematics**:
+  - Ready-to-slice Bambu Lab X2D + AMS plated `.3mf` files under `cad/plates/` (`Plate0_Gauges.3mf` .. `Plate4_Leader_Small_Black.3mf` and `SO101_X2D_AllPlates.3mf`) and preview PNGs under `cad/plates/previews/`, generated reproducibly from the 20 vendored Apache-2.0 binary STLs using clean-room MIT Python scripts (`scripts/generate_x2d_plates.py`, `scripts/verify_x2d_plates.py`, NumPy/Matplotlib). The embedded triangle meshes remain subject to the upstream Apache-2.0 license.
   - Binary glTF 2.0 (`.glb`) web meshes generated at build time from the vendored STLs via `scripts/stl_to_glb.py` (mm-to-meters scaling `0.001` and Z-up to Y-up rotation `Rx(-90 deg)`).
   - 6-DOF SO-101 forward kinematics link frames, joint origins, axes, and limits in `web-app/crates/so101-core/src/kinematics.rs`, adapted from `Simulation/SO101/so101_new_calib.urdf` and `Simulation/SO101/so101_leader_new_calib.urdf`.
 

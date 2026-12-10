@@ -51,11 +51,32 @@ Before slicing the full arms, print `Gauge_0.STL` and `Gauge_tight_1.STL` (~12 g
 | **Orientation** | Use **Place on Face (`F`)** in Bambu Studio | Lay `Upper_arm_SO101` / `Under_arm_SO101` on their wide flat side; `Seeedstudio_Mounting_Plate_SO101` prints flat with 0% overhang |
 | **Chamber & Bed** | Textured PEI washed with warm mild dish soap or 99% IPA; **keep chamber ventilated** for PLA+ | Prevents PLA+ heat creep and overhang curling |
 
-### Step C — Recommended 4-Plate Layout (Fits Both `256×256×260` & Dual-Nozzle `235.5×256×256`)
-- **Plate 1 — Follower Large (White PLA+)**: `Base_SO101`, `Upper_arm_SO101`, `Under_arm_SO101`, `Rotation_Pitch_SO101`
-- **Plate 2 — Follower Small (White PLA+)**: `Base_motor_holder_SO101`, `Motor_holder_SO101_Base`, `Motor_holder_SO101_Wrist`, `Wrist_Roll_Pitch_SO101`, `Wrist_Roll_Follower_SO101`, `Moving_Jaw_SO101`, `Seeedstudio_Mounting_Plate_SO101`, **`SO-ARM101_camera_wrist_mount.stl`** *(per-object override: 40% infill + Tree supports)*
-- **Plate 3 — Leader Large (Black/Charcoal PLA+)**: `Base_SO101`, `Upper_arm_SO101`, `Under_arm_SO101`, `Rotation_Pitch_SO101`, `Handle_SO101`
-- **Plate 4 — Leader Small (Black/Charcoal PLA+)**: `Base_motor_holder_SO101`, `Motor_holder_SO101_Base`, `Motor_holder_SO101_Wrist`, `Wrist_Roll_Pitch_SO101`, `Wrist_Roll_SO101`, `Trigger_SO101`, `Seeedstudio_Mounting_Plate_SO101`, *(optional)* `mount_helper_v2.stl`
+### Step C — Ready-to-Slice 5-Plate `.3mf` Deliverables (`cad/plates/`)
+
+All 29 dual-arm + gauge + optional part instances across all 20 vendored Apache-2.0 STLs are pre-oriented (`Place on Face`, exact `min_z = 0.000 mm`), packed with `>= 10.0 mm` true inter-part XY clearance, and centered strictly inside the **Bambu Lab X2D dual-nozzle safe envelope (`235.5 × 256.0 × 256.0 mm`)** so every plate prints cleanly in both dual-nozzle and single-nozzle (`256 × 256 × 260 mm`) modes:
+
+| Plate | Individual `.3mf` | AMS Slot / Filament | Parts | Footprint (`X × Y × Z mm`) | Min XY Clearance | Preview |
+|---|---|---|---:|---|---:|---|
+| **Plate 0** | [`cad/plates/Plate0_Gauges.3mf`](cad/plates/Plate0_Gauges.3mf) | AMS Slot 1 · White PLA+ (default) | 4 | `157.0 × 51.2 × 10.0` | `12.0 mm` | [Preview PNG](cad/plates/previews/Plate0_Gauges_preview.png) |
+| **Plate 1** | [`cad/plates/Plate1_Follower_Large_White.3mf`](cad/plates/Plate1_Follower_Large_White.3mf) | AMS Slot 1 · White PLA+ | 4 | `187.3 × 210.0 × 87.0` | `12.0 mm` | [Preview PNG](cad/plates/previews/Plate1_Follower_Large_White_preview.png) |
+| **Plate 2** | [`cad/plates/Plate2_Follower_Small_White.3mf`](cad/plates/Plate2_Follower_Small_White.3mf) | AMS Slot 1 · White PLA+ | 8 | `191.1 × 201.5 × 65.2` | `12.0 mm` | [Preview PNG](cad/plates/previews/Plate2_Follower_Small_White_preview.png) |
+| **Plate 3** | [`cad/plates/Plate3_Leader_Large_Black.3mf`](cad/plates/Plate3_Leader_Large_Black.3mf) | AMS Slot 2 · Black/Charcoal PLA+ | 5 | `188.2 × 236.3 × 87.0` | `10.0 mm` | [Preview PNG](cad/plates/previews/Plate3_Leader_Large_Black_preview.png) |
+| **Plate 4** | [`cad/plates/Plate4_Leader_Small_Black.3mf`](cad/plates/Plate4_Leader_Small_Black.3mf) | AMS Slot 2 · Black/Charcoal PLA+ | 8 | `189.1 × 188.0 × 65.2` | `12.0 mm` | [Preview PNG](cad/plates/previews/Plate4_Leader_Small_Black_preview.png) |
+| **All 5 Plates** | [`cad/plates/SO101_X2D_AllPlates.3mf`](cad/plates/SO101_X2D_AllPlates.3mf) | AMS Slots 1 & 2 (Multi-Plate Project) | 29 | 5 plates (`307.2 mm` grid stride) | `>= 10.0 mm` | All 5 previews above |
+
+**Per-Plate Part Breakdown**:
+- **Plate 0 — Tolerance Gauges (Slot 1)**: `Gauge_0.STL`, `Gauge_tight_1.STL`, `Lego_Size_Test_02_zero.STL`, `Lego_Size_Test_02_minuspoint1.STL`
+- **Plate 1 — Follower Large (White PLA+, Slot 1)**: `Base_SO101.stl`, `Upper_arm_SO101.stl`, `Under_arm_SO101.stl`, `Rotation_Pitch_SO101.stl`
+- **Plate 2 — Follower Small (White PLA+, Slot 1)**: `Base_motor_holder_SO101.stl`, `Motor_holder_SO101_Base.stl`, `Motor_holder_SO101_Wrist.stl`, `Wrist_Roll_Pitch_SO101.stl`, `Wrist_Roll_Follower_SO101.stl`, `Moving_Jaw_SO101.stl`, `Seeedstudio_Mounting_Plate_SO101.stl`, **`SO-ARM101_camera_wrist_mount.stl`** *(embedded per-object override: **40% infill + Tree support**)*
+- **Plate 3 — Leader Large (Black/Charcoal PLA+, Slot 2)**: `Base_SO101.stl`, `Upper_arm_SO101.stl`, `Under_arm_SO101.stl`, `Rotation_Pitch_SO101.stl`, `Handle_SO101.stl`
+- **Plate 4 — Leader Small (Black/Charcoal PLA+, Slot 2)**: `Base_motor_holder_SO101.stl`, `Motor_holder_SO101_Base.stl`, `Motor_holder_SO101_Wrist.stl`, `Wrist_Roll_Pitch_SO101.stl`, `Wrist_Roll_SO101.stl`, `Trigger_SO101.stl`, `Seeedstudio_Mounting_Plate_SO101.stl`, `mount_helper_v2.stl`
+
+### Step D — Windows Bambu Studio Quick Slice Checklist
+The `.3mf` deliverables intentionally omit brittle printer preset hashes so they open cleanly on any Windows Bambu Studio installation using your active X2D profile:
+1. Open **`cad/plates/SO101_X2D_AllPlates.3mf`** (all 5 plates at once) or any individual **`Plate*.3mf`**.
+2. Select **`Bambu Lab X2D` · `0.20mm Standard` · `PLA+`** (map AMS Slot 1 = White, Slot 2 = Black/Charcoal).
+3. Enable **`Tree (Auto)` support at `45°` threshold** (Plate 2's `SO-ARM101_camera_wrist_mount` already carries its **40% infill + Tree support** per-object override), and optionally add small **Support Blockers** inside horizontal M2/M3 screw holes.
+4. Click **Slice plate → Print plate** (print **Plate 0** gauges first to confirm servo fit!).
 
 > **Pre-Assembly Tip (Wrist Camera Hex Nuts)**: Drop the **2× M3 hex nuts** into the captive hex recesses inside `Wrist_Roll_Follower_SO101.stl` **BEFORE bolting Follower Motor 6**. Once Motor 6 is seated, those recesses are trapped behind the servo housing—pre-installing the nuts now lets you bolt on `SO-ARM101_camera_wrist_mount.stl` with 2× M3×8 mm screws later with zero disassembly.
 
@@ -75,17 +96,24 @@ The full machine-readable BOM across all 8 categories (`device`, `module`, `prin
 
 ---
 
-## 4. CAD DFM Verification & Slicer Bundle (`mmcad` + `mmgadget`)
+## 4. Reproducible Plate Generation, CAD DFM Verification & Slicer Bundle (`mmcad` + `mmgadget`)
 
 ```bash
-# 1. Batch-inspect all 20 vendored STLs across both X2D single-nozzle & dual-nozzle beds
+# 1. Regenerate all 6 plated .3mf files and 5 dual-view preview PNGs from vendored STLs
+python3 ./gadgets/so101-lerobot/scripts/generate_x2d_plates.py
+
+# 2. Run programmatic 3MF/mesh/adhesion/clearance/bounds/metadata verification + unit tests
+python3 ./gadgets/so101-lerobot/scripts/verify_x2d_plates.py --mmcad-bin /path/to/mmcad --json
+python3 -m unittest ./gadgets/so101-lerobot/scripts/test_x2d_plates.py -v
+
+# 3. Batch-inspect all 20 vendored STLs + 6 plated .3mf deliverables across X2D beds
 MMCAD_BIN=/path/to/mmcad ./gadgets/so101-lerobot/scripts/verify_stl_dfm.sh
 
-# 2. Verify gadget manifest & Seeed mounting plate CAD/DFM gate
+# 4. Verify gadget manifest, Seeed plate DFM gate, and 3MF/PNG plate integrity
 MMCAD_BIN=/path/to/mmcad cargo run --release -- verify so101-lerobot --json
 
-# 3. Assemble checksummed slicer & documentation bundle for Bambu Studio
-MMCAD_BIN=/path/to/mmcad cargo run --release -- pack so101-lerobot --out /tmp/so101-bambu-bundle --json
+# 5. Assemble checksummed slicer bundle + deterministic .zip archive for Bambu Studio
+MMCAD_BIN=/path/to/mmcad cargo run --release -- pack so101-lerobot --out /tmp/so101-bambu-bundle-plated --json
 ```
 
 ---
